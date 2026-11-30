@@ -448,7 +448,7 @@ ${rejectedPays(r)}${changeBox(r)}${cancelBox(r)}${closedWhy(r)}${r.st == 'Comple
     }</div>`;
   };
   rent = function () {
-    return `<h1>Rent a vehicle</h1><p class="mu">Drive it yourself, or with a driver where the owner offers one. From verified ZamMove owners. Pickup and return within Zamboanga City. Each vehicle has its own refundable deposit (from ${peso(DEP)}).</p>
+    return `<h1>Rent a vehicle</h1><p class="mu">Drive it yourself, or with a driver where the owner offers one. From verified ZamMove owners. Pickup and return in Zamboanga City or another approved rental area. Each vehicle has its own refundable deposit (from ${peso(DEP)}).</p>
 <div class="fx-col">${datesCard()}${modelsCard()}${modelCard()}${requestCard()}${myRentals()}</div>`;
   };
 
@@ -534,6 +534,7 @@ ${r.ip || r.lp ? `<div class="wsa">${r.ip ? `<a href="#" data-a="fx-img" data-sr
                   `<select id="fx-${k}-${id}">${opts.map(o => `<option ${o == cur ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
               return `<div class="card" style="margin-top:12px"><div class="fx-head">${pic(v.photo, v.type, 'fx-hero')}<div style="flex:1;min-width:0"><div class="row" style="padding-top:0"><b>${esc(v.brand)} ${esc(v.model)} <span class="n mu">${esc(v.plate)}</span></b>${r.on ? '<span class="tag g">Offered for rent</span>' : '<span class="tag">Not offered</span>'}</div><div class="mu" style="font-size:13px">${esc(tyOf(v.type).n)} · ${esc(v.color || '')} ${esc(v.year || '')} · status ${esc(v.status)}</div></div></div>
 <div class="wsf"><div><label for="fx-day-${id}">Daily rate (₱)</label><input id="fx-day-${id}" type="number" min="300" value="${esc(r.day || '')}" placeholder="e.g. 2500"></div><div><label for="fx-dep-${id}">Refundable deposit (₱, min ${peso(DEP)})</label><input id="fx-dep-${id}" type="number" min="${DEP}" value="${esc(r.dep || DEP)}"></div><div><label for="fx-drv-${id}">With your driver (₱/day extra, 0 = self-drive only)</label><input id="fx-drv-${id}" type="number" min="0" step="50" value="${esc(r.drv || 0)}"></div><div><label for="fx-seats-${id}">Seats (incl. driver)</label><input id="fx-seats-${id}" type="number" min="1" max="30" value="${esc(v.seats || info(v.type).seats || '')}"></div><div><label for="fx-trans-${id}">Transmission</label>${sel('trans', ['Manual', 'Automatic'], v.trans)}</div><div><label for="fx-fuel-${id}">Fuel</label>${sel('fuel', ['Diesel', 'Gasoline', 'Electric'], v.fuel)}</div><div><label for="fx-ph-${id}">New photo (shown to customers)</label><input id="fx-ph-${id}" type="file" accept="image/*"></div></div>
+<div class="fx-areas"><label>Where can renters pick it up and return it?</label><div class="fx-ar-list">${(S.rentAreas || []).filter(a => a.on).map(a => `<label class="p-ck"><input type="checkbox" class="fx-ar" data-v="${id}" value="${esc(a.id)}"${!(r.areas && r.areas.length) || r.areas.includes(a.id) ? ' checked' : ''}><span>${esc(a.name)}${a.fee ? ` <span class="mu">· ${peso(a.fee)} fee added for the renter</span>` : ''}</span></label>`).join('')}</div><p class="mu" style="font-size:13px;margin:4px 0 0">Leave every area ticked to offer it everywhere ZamMove rents. The areas and fees are set by ZamMove.</p></div>
 <div class="wsa"><button class="btn sm" data-a="fx-vr" data-id="${id}" data-on="1">${r.on ? 'Save rental details' : 'Offer for rent'}</button>${r.on ? `<button class="btn o sm" data-a="fx-vr" data-id="${id}" data-on="0">Stop offering</button>` : ''}<button class="btn o sm" data-a="fx-vp" data-id="${id}">Update photo</button></div>${v.status != 'Available' ? '<p class="mu" style="font-size:13px">Customers only see it while its status is Available.</p>' : ''}</div>`;
             })
             .join('')
@@ -633,10 +634,9 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
     let h = _set();
     const me = user((S.me || {}).em);
     if (!S.me || !h.includes('<span class="grp">Personal details</span>')) return h;
-    if (!(ZW && ZW.ok && ZW.ok(me, 'driver')) && !me.photo) return h; // customers: no driver-photo card
     if (me.photo)
       h = h.replace(/<div class="zav lg">[^<]*<\/div>/, `<img class="fx-big" src="${esc(me.photo)}" alt="">`);
-    const card = `<span class="grp">Profile photo</span><div class="card"><p class="mu" style="margin:0 0 8px;font-size:14px">${ZW && ZW.ok && ZW.ok(me, 'driver') ? 'Customers see this photo on your driver card so they can recognise you at pickup.' : 'Shown to customers if you drive for ZamMove.'} Use a clear photo of your face.</p><input id="fx-pf" type="file" accept="image/*"><div class="wsa" style="margin-top:8px"><button class="btn sm" data-a="fx-pfs">Save photo</button>${me.photo ? '<button class="btn o sm" data-a="fx-pfr">Remove</button>' : ''}</div></div>`;
+    const card = `<span class="grp">Profile photo</span><div class="card"><p class="mu" style="margin:0 0 8px;font-size:14px">${ZW && ZW.ok && ZW.ok(me, 'driver') ? 'Customers see this photo on your driver card so they can recognise you at pickup.' : 'The driver who picks you up sees this photo, so they know who to look for.'} Use a clear photo of your face.</p><input id="fx-pf" type="file" accept="image/*"><div class="wsa" style="margin-top:8px"><button class="btn sm" data-a="fx-pfs">Save photo</button>${me.photo ? '<button class="btn o sm" data-a="fx-pfr">Remove</button>' : ''}</div></div>`;
     return h.replace(
       '<span class="grp">Personal details</span>',
       card + '<span class="grp">Personal details</span>'
@@ -723,7 +723,7 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
         return;
       }
       if (a == 'fx-req') {
-        const done = busyBtn(t);
+        const done = busyBtn(t, 'Submitting…');
         const r = await ZAPI.act('createRental', {
           veh: FX.u,
           s: FX.s,
@@ -738,13 +738,14 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
           ip: await pimg('ri'),
           lp: await pimg('rlp'),
         });
-        done();
         if (!r.ok) {
+          done();
           FX.err = r.err;
           const x = $('#fx-er');
           if (x) x.textContent = r.err;
           return;
         }
+        await sentBtn(t);
         Object.assign(FX, { m: '', u: '', err: '' });
         toast('Request sent. Wait for the owner to approve it before paying.');
         render();
@@ -789,7 +790,10 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
         );
       }
       if (a == 'fx-vr') {
-        const on = t.dataset.on == '1';
+        const on = t.dataset.on == '1',
+          boxes = [...document.querySelectorAll(`.fx-ar[data-v="${id}"]`)],
+          ticked = boxes.filter(x => x.checked).map(x => x.value);
+        if (on && boxes.length && !ticked.length) return toast('Tick at least one area where renters can pick up and return this vehicle.');
         return after(
           ZAPI.act('vehRent', {
             id,
@@ -800,6 +804,7 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
             seats: val('fx-seats-' + id),
             trans: val('fx-trans-' + id),
             fuel: val('fx-fuel-' + id),
+            areas: ticked.length == boxes.length ? [] : ticked, // [] = every approved area
           }),
           on ? 'Vehicle offered for rent' : 'Vehicle removed from rentals'
         );

@@ -19,6 +19,7 @@ const login = async (p, em, ws, wp, pw = 'Demo1234') => {
 const A = await mk();
 await A.goto(B + '/admin/'); await sleep(700);
 await A.fill('#em', 'admin@zammove.test'); await A.fill('#pw', 'TestPass1'); await A.click('button[type=submit]'); await sleep(1500);
+await A.locator('.zad-grp[data-g="System"]').click().catch(() => {}); await sleep(200); /* the System group starts folded */
 await A.locator('nav a, nav button, aside a, aside button').filter({ hasText: 'Catalog & fuel' }).first().click(); await sleep(900);
 const at = await A.innerText('body');
 ok(/Fuel price/i.test(at) && /Brands and models/i.test(at) && /Fuel types/i.test(at) && (await A.locator('input[value="Hybrid"]').count()) == 1, 'admin Catalog page shows fuel price, brands and models, fuel types incl. Hybrid');

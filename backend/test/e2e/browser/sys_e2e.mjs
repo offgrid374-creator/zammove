@@ -117,7 +117,11 @@ await A.fill('#em', 'admin@zammove.test'); await A.fill('#pw', 'TestPass1'); awa
 const navs = await A.locator('nav a, nav button, aside a, aside button').allInnerTexts();
 const uniq = [...new Set(navs.map(s => s.split(String.fromCharCode(10))[0].trim()).filter(s => s && s.length < 40))];
 ok(uniq.length > 3, 'admin panel: ' + uniq.length + ' sections (' + uniq.join(', ') + ')');
-for (const n of uniq) {
+/* the menu groups can be folded: open them all, and do not click the group titles themselves */
+for (let k = 0; k < 6 && (await A.locator('.zad-grp[aria-expanded="false"]').count()); k++) await A.locator('.zad-grp[aria-expanded="false"]').first().click();
+await sleep(300);
+const GROUPS_ = ['Operations', 'Fleet & rentals', 'People', 'Money', 'System'];
+for (const n of uniq.filter(x => !GROUPS_.includes(x))) {
   await A.locator('nav a, nav button, aside a, aside button').filter({ hasText: n }).first().click().catch(() => issues.push('[admin-panel] could not open ' + n)); await sleep(700);
   const txt = (await A.innerText('body')).trim();
   if (txt.length < 40) issues.push(`[admin-panel] "${n}" renders empty`);

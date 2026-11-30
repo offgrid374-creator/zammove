@@ -123,7 +123,7 @@
       if (a == 'zcat') {
         const L = { add: 'Added.', edit: 'Saved.', off: 'Hidden: no longer offered in forms.', on: 'Offered again.', del: 'Deleted.' };
         done = L[x];
-        if (x == 'del' && !confirm('Delete this entry? It is not used by any vehicle.')) return;
+        if (x == 'del' && !(await ZCONFIRM('Delete this entry? It is not used by any vehicle.', { title: 'Delete entry', ok: 'Delete', cancel: 'Keep' }))) return;
         if (k == 'brand') r = RQ('catEdit', { kind: 'brand', act: x, id, n: x == 'add' ? f('nb') : f('bn-' + id) });
         else if (k == 'model') {
           const m = t.dataset.m;

@@ -1,0 +1,36 @@
+import { chromium } from 'playwright-core';
+const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const p = await (await br.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+const errs = []; p.on('pageerror', e => errs.push(e.message));
+const day = d => new Date(Date.now() + d * 864e5 + 8 * 36e5).toISOString().slice(0, 10);
+const open = async () => { await p.goto(B + '/customer/'); await sleep(900);
+  const r = await p.evaluate(() => ZAPI.auth('login', { em: 'customer@zammove.test', pw: 'Demo1234' }));
+  await p.evaluate(([me]) => { S.me = me; S.ws = 'customer'; save(); }, [r.me]);
+  await p.evaluate(() => ZAPI.refresh().then(() => { location.hash = '#book'; view = 'book'; render(); })); await sleep(1500); };
+const set = (id, v) => p.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+await open();
+await set('pu', 'Tetuan, Zamboanga City'); await set('dr', 'Putik, Zamboanga City'); await set('dt', day(3)); await set('tm', '10:00'); await set('z7-sz', 'S'); await set('it', 'x');
+/* the form sends a too-short item list; the server refuses and names the field */
+const r = await p.evaluate(d => ZAPI.act('createBooking', { pu: 'Tetuan, Zamboanga City', dr: 'Putik, Zamboanga City', dt: d, tm: '10:00', it: 'x', sz: 'S', vid: 'l3' }), day(3));
+console.log('  server:', r.ok, r.field, r.err);
+ok(r.ok === false && r.field === 'it', 'the server names the field: ' + r.field);
+await sleep(900);
+ok(await p.locator('#it[aria-invalid="true"]').count() == 1, 'the items box is marked invalid (aria-invalid)');
+const msg = await p.locator('#zfe-it').textContent().catch(() => '');
+ok(/List the items/.test(msg), 'the message sits under that box: ' + msg.slice(0, 50));
+ok(await p.evaluate(() => document.activeElement && document.activeElement.id) == 'it', 'the focus moved to the items box');
+ok(await p.locator('#pu[aria-invalid]').count() == 0, 'the other boxes are not marked');
+await set('it', 'sofa, 3 boxes'); await sleep(200);
+ok(await p.locator('#it[aria-invalid]').count() == 0 && await p.locator('#zfe-it').count() == 0, 'editing the box clears the mark');
+/* drafts survive a reload (this tab) */
+await set('it', 'sofa, 3 boxes and a fridge'); await set('dr', 'Putik, Zamboanga City');
+await p.reload(); await sleep(1500);
+await p.evaluate(() => { location.hash = '#book'; view = 'book'; render(); }); await sleep(1500);
+const back = await p.evaluate(() => ({ it: (document.getElementById('it') || {}).value, dr: (document.getElementById('dr') || {}).value }));
+ok(back.it == 'sofa, 3 boxes and a fridge' && back.dr == 'Putik, Zamboanga City', 'the draft came back after a reload: ' + JSON.stringify(back));
+const keys = await p.evaluate(() => Object.keys(sessionStorage).concat(Object.keys(localStorage)).map(k => k + '=' + (sessionStorage.getItem(k) || localStorage.getItem(k) || '').slice(0, 300)).filter(x => /zm_draft/.test(x)).join('\n'));
+ok(!/pw|pass|ref|gcash/i.test(keys.replace(/zm_draft_book_[^=]*/, '')), 'the draft holds no password, reference or payment data');
+ok(!errs.length, 'no page errors ' + errs.join(' | '));
+await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

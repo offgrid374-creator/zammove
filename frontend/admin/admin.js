@@ -757,7 +757,7 @@ P.rem = () => {
 ${card('Awaiting verification', tbl(['Driver', 'Week', 'Expected', 'Driver reported', 'Action'], q.map(r => row(r, 0)), 'Nothing to verify.'), 'style="margin-top:14px"')}${card('Discrepancies', tbl(['Driver', 'Week', 'Expected', 'Details', 'Action'], d.map(r => row(r, 1)), 'No discrepancies.'), 'style="margin-top:14px"')}${card('History', tbl(['Driver', 'Week', 'Due', 'Received', 'Status'], S.rem.filter(r => ['Verified', 'Resolved'].includes(r.st)).map(r => [userLink(r.drv), esc(r.week), peso(r.due), peso(r.recv), tag(r.st)]), 'No history yet.'), 'style="margin-top:14px"')}`;
 };
 const PH = ['Date', 'Booking / rental', 'Kind', 'Method', 'Amount', 'Reference', 'Payer', 'Collected by', 'Status'],
-  okImg = f => typeof f == 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(f);
+  okImg = f => typeof f == 'string' && /^(data:image\/(jpeg|png|webp|gif);base64,|\/api\/media\/[0-9a-f]{40}\?)/.test(f);
 P.pay = () => {
   const q = S.pay.filter(p => p.status == 'Submitted' && p.kind != 'down' && p.kind != 'final');
   const refunds = S.pay.filter(p => ['refund', 'deposit_refund'].includes(p.kind) && p.status == 'Due');

@@ -86,7 +86,7 @@
       ? `<div role="status" aria-live="polite" class="tw-mt-4 tw-rounded-xl tw-px-4 tw-py-3 tw-text-sm tw-font-medium tw-ring-1 ${msg.good ? 'tw-bg-emerald-50 tw-text-emerald-800 tw-ring-emerald-200' : 'tw-bg-rose-50 tw-text-rose-800 tw-ring-rose-200'}">${esc(msg.t)}</div>`
       : '';
   const head = (title, sub, right = '') =>
-    `<div class="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div class="tw-flex tw-flex-col tw-gap-2"><span class="vinta-stripe"></span><h1 class="tw-m-0">${title}</h1>${sub ? `<p class="tw-m-0 tw-max-w-3xl tw-text-slate-500">${sub}</p>` : ''}</div>${right}</div>${msgBox()}`;
+    `<div class="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div class="tw-flex tw-flex-col tw-gap-2"><h1 class="tw-m-0">${title}</h1>${sub ? `<p class="tw-m-0 tw-max-w-3xl tw-text-slate-500">${sub}</p>` : ''}</div>${right}</div>${msgBox()}`;
   const section = (title, sub, body, extra = '') =>
     `<section class="tw-mt-8"><div class="tw-mb-3 tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-2"><div><h2 class="tw-m-0 tw-text-xl">${title}</h2>${sub ? `<p class="tw-m-0 tw-mt-1 tw-text-sm tw-text-slate-500">${sub}</p>` : ''}</div>${extra}</div>${body}</section>`;
   const panel = (body, cls = '') =>

@@ -74,11 +74,20 @@
   window.ZCAT = { brandSel, modelSel, listSel, val, isOther, OTHER, cat };
 
   /* ---------- rentals: who drives, then the vehicle type, then the details of that type ---------- */
-  const RF = { wd: '', type: '', brand: '', model: '', color: '', seats: '', fuel: '', trans: '', max: '' };
+  const RF = { q: '', wd: '', type: '', brand: '', model: '', color: '', seats: '', fuel: '', trans: '', max: '' };
   const DETAIL = ['brand', 'model', 'color', 'seats', 'fuel', 'trans', 'max'];
   const wdMatch = u => !RF.wd || (RF.wd == 'drv' ? +u.drvDay > 0 : true);
   const typeMatch = u => !RF.type || u.type == RF.type;
+  /* the search box: every word must appear in the vehicle (brand, model, type, colour, year, fuel, transmission,
+     description) or in the owner's first name (the only part of the owner's name renters see) */
+  const qMatch = u => {
+    const words = String(RF.q || '').toLowerCase().split(/s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = [u.brand, u.model, typeName(u.type), u.color, u.year, u.fuel, u.trans, u.desc, u.owner].filter(Boolean).join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
+  };
   const rentMatch = u =>
+    qMatch(u) &&
     wdMatch(u) &&
     typeMatch(u) &&
     (!RF.brand || eq(u.brand, RF.brand)) &&
@@ -96,7 +105,7 @@
   const rentFilters = () => {
     const L = S.rentList || [];
     if (!L.length) return '';
-    const W = L.filter(wdMatch),
+    const W = L.filter(u => qMatch(u) && wdMatch(u)),
       T = W.filter(typeMatch),
       uniq = f => [...new Set(T.map(f).filter(Boolean))].sort(),
       types = [...new Set(W.map(u => u.type))].sort((a, b) => typeName(a).localeCompare(typeName(b))),
@@ -118,8 +127,29 @@
         ? '<p class="mu" style="font-size:13px;margin:0 0 10px">Pick a vehicle type to filter by brand, transmission, seats, fuel and price.</p>'
         : '';
     const any = Object.values(RF).some(Boolean);
-    return `<div class="zf-wrap">${who}${ty}${more}<div class="zf-n"><b>${n}</b> of ${L.length} vehicle${L.length == 1 ? '' : 's'}${any ? ' · <button type="button" class="zf-x" data-a="zf-clear">Clear filters</button>' : ''}</div></div>`;
+    const search = `<div class="zf-search" role="search"><label for="zf-q" class="zf-lb">Search</label><input id="zf-q" type="search" data-rf="q" value="${esc(RF.q)}" placeholder="Search a vehicle or an owner" autocomplete="off" enterkeyhint="search"></div>`;
+    return `<div class="zf-wrap">${search}${who}${ty}${more}<div class="zf-n"><b>${n}</b> of ${L.length} vehicle${L.length == 1 ? '' : 's'}${any ? ' · <button type="button" class="zf-x" data-a="zf-clear">Clear filters</button>' : ''}</div></div>`;
   };
+  let qT = 0;
+  document.addEventListener('input', e => {
+    if (!e.target || e.target.id != 'zf-q') return;
+    RF.q = e.target.value;
+    clearTimeout(qT);
+    qT = setTimeout(() => {
+      const pos = e.target.selectionStart;
+      render();
+      const n = document.getElementById('zf-q');
+      if (n) {
+        n.focus();
+        try {
+          n.setSelectionRange(pos, pos);
+        } catch (err) {}
+      }
+    }, 250);
+  });
+  const qCss = document.createElement('style');
+  qCss.textContent = '.zf-search{display:flex;align-items:center;gap:10px;margin:0 0 12px}.zf-search input{flex:1;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--bd2,#cbd5e1);border-radius:10px;font:inherit;background:var(--s,#fff);color:var(--tx)}@media (max-width:560px){.zf-search{flex-direction:column;align-items:stretch;gap:6px}}';
+  document.head.appendChild(qCss);
   const setWd = () => window.ZFX && (ZFX.wd = RF.wd == 'drv');
   document.addEventListener('change', e => {
     const k = e.target && e.target.dataset && e.target.dataset.rf;

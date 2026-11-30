@@ -30,8 +30,8 @@
     tm: () => (v('tm') ? '' : 'Choose the time the driver should arrive.'),
     it: () => (v('it').length >= 3 ? '' : 'List what you are moving, e.g. “sofa, 3 boxes, refrigerator”.'),
     'z7-sz': () => (v('z7-sz') ? '' : 'Choose how much you are moving so the right vehicle and helpers come.'),
-    rp: () => (!v('rp') ? 'Enter where you will pick up the vehicle.' : inZC(v('rp')) ? '' : 'Pickup must be in Zamboanga City.'),
-    rr: () => (FXo().wd ? '' : !v('rr') ? 'Enter where you will return the vehicle.' : inZC(v('rr')) ? '' : 'Return must be in Zamboanga City.'),
+    rp: () => (!v('rp') ? 'Enter where you will pick up the vehicle.' : ZAREA.of(v('rp')) ? '' : ZAREA.outside('The pickup location')),
+    rr: () => (FXo().wd ? '' : !v('rr') ? 'Enter where you will return the vehicle.' : ZAREA.of(v('rr')) ? '' : ZAREA.outside('The return location')),
     rl: () => (FXo().wd ? '' : v('rl').length >= 6 ? '' : 'Enter your driver’s license number as printed on the card.'),
     rx: () => (FXo().wd ? '' : !v('rx') ? 'Enter your license expiry date.' : FXo().e && v('rx') < FXo().e ? `Your license must be valid until your return date (${FXo().e}).` : ''),
     ri: () => (((document.getElementById('ri') || {}).files || []).length ? '' : 'Add a photo of a valid ID.'),
@@ -204,8 +204,9 @@
       pay = S.pay || [];
     /* customer */
     bk.filter(b => b.cu == em && !done(b)).forEach(b => {
-      if (b.st == 'Awaiting Down Payment') L.push(['customer', 'track', `Your driver is at pickup: pay the down payment for ${b.id}.`, 1]);
-      else if (b.st == 'Awaiting Final Payment') L.push(['customer', 'track', `Pay the balance for ${b.id}.`, 1]);
+      const dcl = k => { const d = (b.decl || {})[k]; return d ? (d.g && d.c ? 'cash and GCash' : d.g ? 'GCash' : 'cash') : ''; };
+      if (b.st == 'Awaiting Down Payment') L.push(['customer', 'track', dcl('down') ? `You chose to pay the down payment of ${b.id} by ${dcl('down')}. Your driver will record it.` : `Your driver is at pickup: pay the down payment for ${b.id}.`, 1]);
+      else if (b.st == 'Awaiting Final Payment') L.push(['customer', 'track', dcl('final') ? `You chose to pay the balance of ${b.id} by ${dcl('final')}. Your driver will record it.` : `Pay the balance for ${b.id}.`, 1]);
       else if (b.st == 'Delivery Confirmation' || b.st == 'Arrived at Destination') L.push(['customer', 'track', `Your items arrived: check them and confirm delivery of ${b.id}.`, 1]);
       else if (b.st == 'No driver found') L.push(['customer', 'bookings', `No driver accepted ${b.id}: choose another time or vehicle.`, 2]);
       if (b.fix && Object.values(b.fix).some(f => f && !f.ans && !f.done)) L.push(['customer', 'bookings', `Your driver asks to correct a payment on ${b.id}: approve or decline it.`, 2]);

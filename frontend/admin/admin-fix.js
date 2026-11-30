@@ -55,7 +55,7 @@
         return render();
       }
       const k = t.dataset.k;
-      if (k == 'cancel' && !confirm('Cancel this booking?')) return;
+      if (k == 'cancel' && !(await ZCONFIRM('Cancel this booking?', { title: 'Cancel booking', ok: 'Cancel booking', cancel: 'Keep it' }))) return;
       t.disabled = true;
       const j = await RQ('adminFix', { kind: k, id: t.dataset.id, reason: f('why'), refund: f('refund') });
       flash = j.ok ? { t: 'Corrected. The people involved were told.', good: true } : { t: j.err };
@@ -66,8 +66,8 @@
   /* moving a driver who works for another owner needs a confirmation */
   const _act = ZAPI.act;
   ZAPI.act = (n, p) =>
-    _act(n, p).then(r => {
-      if (n == 'adminAssignVehicle' && !r.ok && /works for another vehicle owner/.test(r.err || '') && !(p && p.move) && confirm(r.err.replace(/ Tick.*$/, '') + '\n\nMove the driver to this vehicle’s owner?')) return _act(n, { ...p, move: true });
+    _act(n, p).then(async r => {
+      if (n == 'adminAssignVehicle' && !r.ok && /works for another vehicle owner/.test(r.err || '') && !(p && p.move) && (await ZCONFIRM(r.err.replace(/ Tick.*$/, '') + '\n\nMove the driver to this vehicle’s owner?', { title: 'Move the driver', ok: 'Move driver', cancel: 'Leave as is', danger: false }))) return _act(n, { ...p, move: true });
       return r;
     });
   const css = document.createElement('style');

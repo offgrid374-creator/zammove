@@ -406,7 +406,7 @@
         : '<p class="mu">Nothing recorded yet. The record is created when the customer opens Track.</p>';
     return `<section class="card vz" id="vz" data-bid="${b.id}" data-mode="${mode}"><div class="row" style="padding-top:0"><h2>Pre-departure verification</h2><span class="tag">Action needed</span></div>${S4}<div class="vz-m" role="status" aria-live="polite" id="vz-m">${esc(ZV.msg || '')}</div>${body}</section>`;
   }
-  const okI = f => typeof f == 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(f),
+  const okI = f => typeof f == 'string' && /^(data:image\/(jpeg|png|webp|gif);base64,|\/api\/media\/[0-9a-f]{40}\?)/.test(f),
     mmss = x => {
       const t = Math.max(0, Math.round((x - Date.now()) / 1e3));
       return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');

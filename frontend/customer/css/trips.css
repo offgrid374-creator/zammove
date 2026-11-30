@@ -1131,3 +1131,7 @@ html[data-mode='dark'] {
 .zb-led .n {
   text-align: right;
 }
+
+/* the driver's payment form hides the fields the customer did not choose */
+.zd-f[hidden] { display: none !important; }
+.zb-bpm { margin: 4px 0 8px; }

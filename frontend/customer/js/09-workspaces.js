@@ -339,7 +339,7 @@
                 hv = HV.find(h => h.id == b.vid) || { n: b.vid };
               return `<div class="card" style="margin-top:12px"><div class="row" style="padding-top:0"><b class="n">${b.id}</b>${b.demo ? '<span class="tag">Demo booking</span>' : ''}<span class="tag g">${hv.n}</span></div>
  <div style="font-family:var(--display);font-size:22px;font-weight:700;margin:8px 0 2px">${sh(b.pu)} to ${sh(b.dr)}</div><div class="mu n">${b.dt} at ${b.tm} · about ${b.km} km · ~${Math.ceil(2 + b.km / 20)} h</div>
- <div class="wss-w" style="margin-top:12px"><div class="vz-i"><span class="mu">Cargo</span><span>${esc(b.it || '—')}</span></div><div class="vz-i"><span class="mu">Movers requested</span><span class="n">${b.mv || 0}</span></div>${b.si ? `<div class="vz-i"><span class="mu">Instructions</span><span>${esc(b.si)}</span></div>` : ''}<div class="vz-i"><span class="mu">Booking price</span><span class="n">${peso(b.tot)}</span></div><div class="vz-i"><span class="mu">Your share</span><span>${b.share ? `<b>${peso(b.share.amt)}</b> <span class="mu">(${b.share.pct}% of the fare after the service fee)</span>` : '—'}</span></div><div class="vz-i"><span class="mu">Customer details</span><span class="mu">Shared after you accept</span></div></div>${all ? '' : chkH(c)}
+ <div class="wss-w" style="margin-top:12px"><div class="vz-i"><span class="mu">Cargo</span><span>${esc(b.it || '—')}</span></div><div class="vz-i"><span class="mu">Movers requested</span><span class="n">${b.mv || 0}</span></div>${b.si ? `<div class="vz-i"><span class="mu">Instructions</span><span>${esc(b.si)}</span></div>` : ''}<div class="vz-i"><span class="mu">Booking price</span><span class="n">${peso(b.tot)}</span></div>${b.pmPref ? `<div class="vz-i"><span class="mu">Customer plans to pay</span><span>${{ cash: 'Cash', gcash: 'GCash', both: 'Cash + GCash' }[b.pmPref]}</span></div>` : ''}<div class="vz-i"><span class="mu">Your share</span><span>${b.share ? `<b>${peso(b.share.amt)}</b> <span class="mu">(${b.share.pct}% of the fare after the service fee)</span>` : '—'}</span></div><div class="vz-i"><span class="mu">Customer details</span><span class="mu">Shared after you accept</span></div></div>${all ? '' : chkH(c)}
  <div class="wsa"><button class="btn sm" data-a="w-acc" data-id="${b.id}" ${all ? '' : 'disabled'}>Accept booking</button><button class="btn o sm" data-a="w-dec" data-id="${b.id}">Decline</button></div></div>`;
             })
             .join('')
@@ -870,6 +870,8 @@
     document.head.appendChild(c);
     const b = document.createElement('div');
     b.id = 'zban';
+    b.setAttribute('role', 'region');
+    b.setAttribute('aria-label', 'Prototype notice');
     b.textContent = 'Prototype: SMS/email and the GCash gateway are not connected.';
     document.body.prepend(b);
   }
@@ -954,7 +956,13 @@
           p => p.bid == id && p.kind == k && p.method == 'GCash' && p.status == 'Submitted'
         );
         const dc = (b.decl || {})[k];
-        return `${dc ? `<div class="note zd-decl"><b>The customer says they pay:</b> ${[dc.g ? `${peso(dc.g)} GCash (ref ${esc(dc.ref)})` : '', dc.c ? `${peso(dc.c)} cash, handing you ${peso(dc.cg)}${dc.chg ? ` → give back <b>${peso(dc.chg)}</b> change` : ' (exact)'}` : ''].filter(Boolean).join(' + ')}. Enter what you actually receive; it must match, or you explain the difference.</div>` : sp ? `<div class="note">The customer submitted GCash reference <b>${esc(sp.ref)}</b> for ${peso(sp.amount)}. Check that it arrived, then record it below (pre-filled).</div>` : ''}<p>Collect <b>${peso(ZPAY.due(b, k))}</b> (${k == 'down' ? '50% before loading' : 'remaining 50% after delivery'}). GCash + Cash must add up exactly.</p><div class="wsa"><label class="zd-f">GCash received<input id="g-${id}" type="number" min="0" placeholder="GCash amount" value="${dc ? dc.g || '' : sp ? sp.amount : ''}"></label><label class="zd-f">Cash part<input id="c-${id}" type="number" min="0" placeholder="Cash amount" value="${dc ? dc.c || '' : sp ? ZPAY.r2(ZPAY.due(b, k) - sp.amount) || '' : ''}"></label><label class="zd-f">GCash reference<input id="r-${id}" placeholder="GCash ref (10-13 digits)" value="${dc && dc.ref ? esc(dc.ref) : sp ? esc(sp.ref) : ''}"></label><label class="zd-f">Cash handed to you<input id="rv-${id}" type="number" min="0" placeholder="Cash handed to you" value="${dc && dc.c ? dc.cg : ''}"></label></div><p class="mu z7-chg" data-id="${id}" style="margin:4px 0 0">For cash, enter what the customer handed you. The change is shown here and sent to the customer on a receipt.</p>${btn('w-pay', 'Record payment', `${a} data-k="${k}"`)}${dc ? `<details class="zd-force" style="margin-top:8px"${ZW.mm == id ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">What I received is different</summary><p class="mu" style="font-size:13px;margin:4px 0">Record your amounts with an explanation. The customer and ZamMove see both versions.</p><input id="why-${id}" maxlength="300" placeholder="e.g. The customer handed ₱1,000, not ₱1,500" style="width:100%"><div class="wsa" style="margin-top:6px">${btn('w-payf', 'Record anyway with this note', `${a} data-k="${k}"`, 'o')}</div></details>` : ''}`;
+        /* which fields the driver needs: what the customer declared; else what was booked; "all" if the driver says it is different */
+        const due0 = ZPAY.r2(ZPAY.due(b, k) - ZPAY.sum(id, k)),
+          mode = ZW.pmAny == id ? 'all' : dc ? (dc.g && dc.c ? 'both' : dc.g ? 'gcash' : 'cash') : sp ? (ZPAY.r2(due0 - sp.amount) > 0.005 ? 'both' : 'gcash') : b.pmPref || 'all',
+          hg = mode == 'cash' ? ' hidden' : '',
+          hc = mode == 'gcash' ? ' hidden' : '',
+          PMN = { cash: 'Cash', gcash: 'GCash', both: 'Cash + GCash' };
+        return `${dc ? `<div class="note zd-decl"><b>The customer says they pay:</b> ${[dc.g ? `${peso(dc.g)} GCash (ref ${esc(dc.ref)})` : '', dc.c ? `${peso(dc.c)} cash, handing you ${peso(dc.cg)}${dc.chg ? ` → give back <b>${peso(dc.chg)}</b> change` : ' (exact)'}` : ''].filter(Boolean).join(' + ')}. Enter what you actually receive; it must match, or you explain the difference.</div>` : sp ? `<div class="note">The customer submitted GCash reference <b>${esc(sp.ref)}</b> for ${peso(sp.amount)}. Check that it arrived, then record it below (pre-filled).</div>` : b.pmPref ? `<div class="note">Booked as <b>${PMN[b.pmPref]}</b>. The customer confirms how they pay when you arrive. ${ZW.pmAny == id ? '' : btn('w-pmany', 'The customer pays another way', a, 'o')}</div>` : ''}<p>Collect <b>${peso(ZPAY.due(b, k))}</b> (${k == 'down' ? '50% before loading' : 'remaining 50% after delivery'}). ${mode == 'cash' ? 'Paid in cash.' : mode == 'gcash' ? 'Paid by GCash.' : 'GCash + Cash must add up exactly.'}</p><div class="wsa"><label class="zd-f"${hg}>GCash received<input id="g-${id}" type="number" min="0" placeholder="GCash amount" value="${dc ? dc.g || '' : sp ? sp.amount : mode == 'gcash' ? due0 : ''}"></label><label class="zd-f"${hc}>Cash part<input id="c-${id}" type="number" min="0" placeholder="Cash amount" value="${dc ? dc.c || '' : sp ? ZPAY.r2(ZPAY.due(b, k) - sp.amount) || '' : mode == 'cash' ? due0 : ''}"></label><label class="zd-f"${hg}>GCash reference<input id="r-${id}" placeholder="GCash ref (10-13 digits)" value="${dc && dc.ref ? esc(dc.ref) : sp ? esc(sp.ref) : ''}"></label><label class="zd-f"${hc}>Cash handed to you<input id="rv-${id}" type="number" min="0" placeholder="Cash handed to you" value="${dc && dc.c ? dc.cg : ''}"></label></div><p class="mu z7-chg" data-id="${id}" style="margin:4px 0 0">For cash, enter what the customer handed you. The change is shown here and sent to the customer on a receipt.</p>${btn('w-pay', 'Record payment', `${a} data-k="${k}"`)}${dc ? `<details class="zd-force" style="margin-top:8px"${ZW.mm == id ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">What I received is different</summary><p class="mu" style="font-size:13px;margin:4px 0">Record your amounts with an explanation. The customer and ZamMove see both versions.</p><input id="why-${id}" maxlength="300" placeholder="e.g. The customer handed ₱1,000, not ₱1,500" style="width:100%"><div class="wsa" style="margin-top:6px">${btn('w-payf', 'Record anyway with this note', `${a} data-k="${k}"`, 'o')}</div></details>` : ''}`;
       };
     return s == 'Accepted'
       ? go('On the Way to Pickup', 'Heading to pickup')
@@ -1075,7 +1083,7 @@
       'Status',
     ],
     payRows = () => S.pay.slice().reverse(),
-    okImg = f => typeof f == 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(f);
+    okImg = f => typeof f == 'string' && /^(data:image\/(jpeg|png|webp|gif);base64,|\/api\/media\/[0-9a-f]{40}\?)/.test(f);
   const cLed = () =>
     `<h1>Payment ledger</h1><p class="mu">Every payment record: customer GCash proofs, driver collections, rental payments and deposits. Only <b>Recorded by driver</b> and <b>Verified</b> rows count as paid (${peso(ZPAY.total())} so far). Kept separate from driver earnings, owner compensation and ZamMove revenue.</p>${btn('w-csv', 'Download CSV', '')}${tbl(
       PH,
@@ -1287,6 +1295,10 @@
         id = t.dataset.id,
         m = me(),
         v = x => gv(x + '-' + id);
+      if (a == 'w-pmany') {
+        ZW.pmAny = id;
+        return render();
+      }
       if (a == 'w-vzsel') {
         S.wp.vzb = id;
         save();

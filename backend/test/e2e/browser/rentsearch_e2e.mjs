@@ -1,0 +1,34 @@
+import { chromium } from 'playwright-core';
+const B='http://localhost:3100', sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
+const br=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+const errs=[];
+for (const vw of [1366, 390]) {
+const p=await (await br.newContext({viewport:{width:vw,height:900}})).newPage(); p.on('pageerror',e=>errs.push(e.message));
+await p.goto(B+'/customer/'); await sleep(800);
+const r=await p.evaluate(()=>ZAPI.auth('login',{em:'customer@zammove.test',pw:'Demo1234'}));
+await p.evaluate(([me])=>{S.me=me;S.ws='customer';save();},[r.me]);
+await p.evaluate(()=>ZAPI.refresh().then(()=>{location.hash='#rent';view='rent';render();})); await sleep(1500);
+const names=()=>p.locator('.fx-model b').allInnerTexts();
+const all=await names(); const list=await p.evaluate(()=>S.rentList.map(u=>({n:u.brand+' '+u.model,o:u.owner})));
+console.log(`  [${vw}] models:`, all.join(', '), '| owners:', [...new Set(list.map(x=>x.o))].join(', '));
+ok(await p.locator('#zf-q').isVisible(),`[${vw}] the search box is on the Choose a vehicle card`);
+const target=list[0];
+await p.locator('#zf-q').click(); await p.keyboard.type(target.n.split(' ').pop(), {delay:40}); await sleep(700);
+const a=await names();
+ok(a.length>=1 && a.every(n=>n.toLowerCase().includes(target.n.split(' ').pop().toLowerCase())),`[${vw}] searching "${target.n.split(' ').pop()}" shows only matching vehicles: ${a.join(', ')}`);
+ok(await p.evaluate(()=>document.activeElement.id)=='zf-q',`[${vw}] the cursor stays in the box while typing`);
+await p.locator('#zf-q').fill(''); await p.locator('#zf-q').type(target.o,{delay:30}); await sleep(700);
+const byOwner=list.filter(x=>x.o==target.o).map(x=>x.n);
+const b=await names();
+ok(b.length>=1 && b.every(n=>byOwner.includes(n)),`[${vw}] searching the owner "${target.o}" shows that owner's vehicles: ${b.join(', ')}`);
+await p.locator('#zf-q').fill(''); await p.locator('#zf-q').type('zzqx',{delay:30}); await sleep(700);
+ok(await p.locator('.fx-model').count()==0 && /No vehicle matches/.test(await p.innerText('#app')),`[${vw}] no match says so, and the box is still there`);
+ok(await p.locator('#zf-q').isVisible(),`[${vw}] search box still visible on no match`);
+await p.locator('[data-a="zf-clear"]').click(); await sleep(500);
+ok((await names()).length==all.length && await p.inputValue('#zf-q')=='',`[${vw}] Clear filters empties the search and shows everything`);
+ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),`[${vw}] no sideways scroll`);
+if (vw==390) await p.screenshot({path:'rentsearch_390.png'});
+}
+ok(!errs.length,'no page errors '+errs.join('|'));
+await br.close(); console.log(fails?fails+' FAILED':'ALL PASSED');

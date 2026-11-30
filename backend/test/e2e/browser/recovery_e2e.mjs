@@ -6,7 +6,7 @@ for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } ca
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
-const mk = async (w = 1366, h = 900) => { const p = await br.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
+const mk = async (w = 1366, h = 900) => { const p = await br.newPage({ viewport: { width: w, height: h } }); await p.addInitScript(() => { window.ZCONFIRM = async () => true; }); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
 const login = async (p, em, ws, wp, pw = 'Demo1234') => {
   await p.goto(B + '/customer/'); await sleep(900);
   const r = await p.evaluate(([em, pw]) => ZAPI.auth('login', { em, pw }), [em, pw]);
@@ -56,6 +56,7 @@ ok(await C.evaluate(id => ZAPI.refresh().then(() => S.pay.filter(p => p.bid == i
 const A = await mk();
 await A.goto(B + '/admin/'); await sleep(700);
 await A.fill('#em', 'admin@zammove.test'); await A.fill('#pw', 'TestPass1'); await A.click('button[type=submit]'); await sleep(1500);
+while (await A.locator('.zad-grp[aria-expanded="false"]').count()) { await A.locator('.zad-grp[aria-expanded="false"]').first().click(); await sleep(120); }
 await A.locator('nav a, nav button, aside a, aside button').filter({ hasText: 'Corrections' }).first().click(); await sleep(800);
 await A.fill('#zf-q', id); await A.click('[data-a="zfix-find"]'); await sleep(600);
 ok((await A.locator(`[data-a="zfix"][data-k="cancel"][data-id="${id}"]`).count()) == 1, 'admin finds the booking with correction actions');

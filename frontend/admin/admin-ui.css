@@ -366,10 +366,13 @@
 }
 .zad-bar em {
   position: absolute;
-  top: -12px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
   transform: translateX(-50%);
-  font-style: normal;
-  font-size: 16px;
+  border-radius: 50%;
+  background: var(--zad-pri);
+  box-shadow: 0 0 0 2px var(--s, #fff);
 }
 
 /* tables */
@@ -748,3 +751,63 @@
 .zad-disc { padding: 12px 14px; margin: 0 0 10px; border: 1px solid var(--bd); border-radius: 12px; }
 .zad-disc.open { border-color: var(--zad-bad, #b3202f); box-shadow: inset 4px 0 0 var(--zad-bad, #b3202f); }
 .zad-disc .ad-row { margin-top: 8px; }
+
+/* ---- admin redesign: where am I, the numbers, charts, movers ---- */
+html.zad-on #nav a.on { background: var(--acs, #e3f3f1); box-shadow: inset 3px 0 0 var(--ac, #0f766e); font-weight: 700; color: var(--ac, #0f766e); }
+html.zad-on #nav a.zad-gh { display: none; }
+html.zad-on #nav .zad-grp { display: flex; width: 100%; align-items: center; justify-content: space-between; background: none; border: 0; cursor: pointer; font: inherit; }
+html.zad-on #nav .zad-grp i { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; opacity: .6; }
+html.zad-on #nav .zad-grp[aria-expanded='false'] i { transform: rotate(-45deg); }
+.zad-bc { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; color: var(--mu); }
+.zad-bc i { font-style: normal; opacity: .6; }
+.zad-bc b { color: var(--tx); font-weight: 600; }
+.zad-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 14px 0 18px; }
+.zad-kpi { text-align: left; background: var(--s); border: 1px solid var(--bd); border-radius: 14px; padding: 14px 16px; cursor: pointer; font: inherit; color: var(--tx); display: grid; gap: 4px; }
+.zad-kpi:hover { border-color: var(--bd2); }
+.zad-kpi span { font-size: 13px; color: var(--mu); }
+.zad-kpi b { font-size: 26px; line-height: 1.1; font-family: var(--display, inherit); }
+.zad-kpi.bad b { color: var(--err, #b91c1c); }
+.zad-kpi.wait b { color: #b45309; }
+.zad-ovg { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.zad-sh { font-size: 15px; margin: 22px 0 10px; color: var(--tx2, var(--tx)); }
+.zad-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.zad-chart h2 { font-size: 16px; margin: 0; }
+.zad-chart > p { margin: 2px 0 8px; font-size: 13px; }
+.zad-seg { display: inline-flex; gap: 4px; padding: 4px; background: var(--s2, #eef0ee); border-radius: 12px; margin: 12px 0; }
+.zad-sg { border: 0; background: none; padding: 8px 14px; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer; color: var(--mu); }
+.zad-sg.on { background: var(--s); color: var(--tx); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.zad-n { background: var(--err, #b91c1c); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+.zad-v-act .zad-bkall, .zad-v-all .zad-bkact { display: none; }
+.zad-ev summary, .zad-tbl td:first-child { white-space: nowrap; }
+.zad-face { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--acs); color: var(--ac); font-weight: 700; font-size: 12px; flex: none; margin-right: 8px; vertical-align: middle; }
+.zad-face.lg { width: 56px; height: 56px; font-size: 18px; margin-right: 0; }
+.zad-face img { width: 100%; height: 100%; object-fit: cover; }
+.zad-hn { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.zad-tg.bad { background: #fde8e8; color: #b91c1c; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.zad-mv { margin: 12px 0; }
+.zad-mvh { display: flex; gap: 14px; align-items: center; }
+.zad-mvh h2 { margin: 0; font-size: 18px; }
+.zad-mvh p { margin: 2px 0 0; font-size: 14px; }
+@media (max-width: 1100px) { .zad-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zad-ovg, .zad-charts { grid-template-columns: 1fr; } }
+html.zad-on #nav .zad-grp { font-size: 12px; font-weight: 600; color: var(--mu); padding: 14px 12px 4px; text-align: left; letter-spacing: .02em; }
+html.zad-on #nav .zad-grp:hover { color: var(--tx); }
+
+/* rental areas page */
+.zad-ra { margin: 12px 0; }
+.zad-ra-f { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin: 8px 0; }
+.zad-ra-f label, .zad-fee { display: grid; gap: 4px; font-size: 13px; color: var(--mu); }
+.zad-tg.ok { background: var(--acs); color: var(--ac); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+@media (max-width: 900px) { .zad-ra-f { grid-template-columns: 1fr 1fr; } }
+
+/* phone: the bottom bar scrolls sideways inside itself and never widens the page */
+@media (max-width: 900px) {
+  html.zad-on #nav { overflow-x: auto; overflow-y: hidden; max-width: 100vw; scrollbar-width: none; }
+  html.zad-on #nav::-webkit-scrollbar { display: none; }
+  html.zad-on #nav > * { flex: 0 0 auto; }
+  /* group titles (and their folding) are for the side menu; the bottom bar lists every page, no "Operations ⌄" toggles */
+  html.zad-on #nav .zad-grp { display: none; }
+  html.zad-on #nav a.zad-gh { display: flex; }
+}
+.zad-charts > *, .zad-ovg > *, .zad-kpis > * { min-width: 0; }
+.zad-chart { min-width: 0; max-width: 100%; overflow: hidden; }
+.zad-chart svg { max-width: 100%; height: auto; }

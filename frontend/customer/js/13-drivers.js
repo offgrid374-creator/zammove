@@ -154,7 +154,7 @@ ${field(pre + '-start', 'Start date', `<input id="${pre}-start" type="date" min=
       ? `<div role="status" aria-live="polite" class="tw-mt-4 tw-rounded-xl tw-px-4 tw-py-3 tw-text-sm tw-font-medium tw-ring-1 ${msg.good ? 'tw-bg-emerald-50 tw-text-emerald-800 tw-ring-emerald-200' : 'tw-bg-rose-50 tw-text-rose-800 tw-ring-rose-200'}">${esc(msg.t)}</div>`
       : '';
   const pageHead = (title, sub) =>
-    `<div class="tw-flex tw-flex-col tw-gap-2"><span class="vinta-stripe"></span><h1 class="tw-m-0">${title}</h1><p class="tw-m-0 tw-max-w-3xl tw-text-slate-500">${sub}</p></div>${msgBox()}`;
+    `<div class="tw-flex tw-flex-col tw-gap-2"><h1 class="tw-m-0">${title}</h1><p class="tw-m-0 tw-max-w-3xl tw-text-slate-500">${sub}</p></div>${msgBox()}`;
   const howItWorks = () =>
     `<div class="tw-mt-6 tw-grid tw-gap-3 sm:tw-grid-cols-2 lg:tw-grid-cols-4">${[
       ['1', 'Request', 'The owner assigns or recommends a driver, or ZamMove assigns one from the pool.'],

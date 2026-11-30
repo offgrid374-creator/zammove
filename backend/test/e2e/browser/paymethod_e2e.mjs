@@ -1,0 +1,54 @@
+import { chromium } from 'playwright-core';
+import fs from 'fs';
+fs.mkdirSync('pm', { recursive: true });
+const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const errs = [];
+const mk = async (w = 1366, h = 900) => { const c = await br.newContext({ viewport: { width: w, height: h } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
+const login = async (p, em, ws, wp) => { await p.goto(B + '/customer/'); await sleep(900); const r = await p.evaluate(em => ZAPI.auth('login', { em, pw: 'Demo1234' }), em); await p.evaluate(([me, ws, wp]) => { S.me = me; S.ws = ws; S.wp = S.wp || {}; if (wp) S.wp[ws] = wp; save(); }, [r.me, ws, wp]); await p.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(800); };
+const act = (p, n, x) => p.evaluate(([n, x]) => ZAPI.act(n, x), [n, x]);
+const day = d => new Date(Date.now() + d * 864e5 + 8 * 36e5).toISOString().slice(0, 10);
+const vis = (p, sel) => p.evaluate(sel => { const e = [...document.querySelectorAll(sel)][0]; return !!e && e.offsetParent !== null; }, sel);
+const C = await mk(); await login(C, 'customer@zammove.test', 'customer');
+const D = await mk(); await login(D, 'driver2@zammove.test', 'driver', 'req');
+/* booking form: the picker is there, cash is preselected, GCash can be chosen and is saved */
+await C.evaluate(() => { location.hash = '#book'; view = 'book'; render(); }); await sleep(1500);
+ok(await C.locator('.zb-bpm [data-a="zb-bpm"]').count() == 3, 'booking form has the “How do you plan to pay?” picker (3 options)');
+ok(await C.locator('.zb-bpm .on').first().textContent() == 'Cash', 'cash is preselected');
+await C.locator('[data-a="zb-bpm"][data-m="gcash"]').click(); await sleep(200);
+ok((await C.locator('.zb-bpm .on').first().textContent()) == 'GCash', 'tapping GCash selects it');
+const rG = await act(C, 'createBooking', { pu: 'Tetuan, Zamboanga City', dr: 'Putik, Zamboanga City', dt: day(3), tm: '10:00', vid: 'l3', mv: 0, it: 'Sofa x1, boxes x3, refrigerator x1', sz: 'M' }); console.log('createBooking:', rG.ok, rG.err || ''); const idG = rG.id;
+ok(await C.evaluate(id => ZAPI.refresh().then(() => S.bk.find(x => x.id == id).pmPref), idG) == 'gcash', 'the booking keeps the GCash preference');
+await act(D, 'setAvail', { s: 'Available' });
+await D.evaluate(() => ZAPI.refresh().then(() => { S.ws = 'driver'; S.wp.driver = 'req'; render(); })); await sleep(1000);
+ok(/Customer plans to pay\s*GCash/.test(await D.innerText('#app')), 'the driver’s request card shows “Customer plans to pay GCash”');
+await act(D, 'accept', { id: idG });
+for (const to of ['On the Way to Pickup', 'Awaiting Down Payment']) await act(D, 'step', { id: idG, to });
+const driverTrip = async () => { await D.evaluate(() => ZAPI.refresh().then(() => { S.ws = 'driver'; S.wp.driver = 'trip'; render(); })); await sleep(1200); };
+await driverTrip();
+ok(/Booked as GCash/.test(await D.innerText('#app')), 'before the customer declares, the driver sees “Booked as GCash”');
+ok(await vis(D, 'label.zd-f:has(input[id^="g-"])') && await vis(D, 'label.zd-f:has(input[id^="r-"])'), 'GCash fields are shown');
+ok(!(await vis(D, 'label.zd-f:has(input[id^="c-"])')) && !(await vis(D, 'label.zd-f:has(input[id^="rv-"])')), 'cash fields are hidden');
+await D.screenshot({ path: 'pm/driver-gcash-booked.png', fullPage: true });
+await D.locator('[data-a="w-pmany"]').click(); await sleep(900);
+ok(await vis(D, 'label.zd-f:has(input[id^="c-"])') && await vis(D, 'label.zd-f:has(input[id^="g-"])'), '“The customer pays another way” shows every field');
+/* customer changes to cash at pickup: the driver form follows, and the driver is told */
+const due = await C.evaluate(id => ZAPI.refresh().then(() => ZPAY.due(S.bk.find(x => x.id == id), 'down')), idG);
+ok((await act(C, 'payDeclare', { id: idG, kind: 'down', g: 0, c: due, cg: due })).ok, 'customer declares cash instead');
+await D.evaluate(() => { ZW.pmAny = ''; }); await driverTrip();
+const txt = await D.innerText('#app');
+ok(/The customer says they pay:/.test(txt) && !/Booked as/.test(txt), 'the driver now sees what the customer declared');
+ok(!(await vis(D, 'label.zd-f:has(input[id^="g-"])')) && !(await vis(D, 'label.zd-f:has(input[id^="r-"])')), 'GCash fields are hidden for a cash declaration');
+ok(await vis(D, 'label.zd-f:has(input[id^="c-"])') && await vis(D, 'label.zd-f:has(input[id^="rv-"])'), 'cash fields are shown, prefilled');
+ok(/Carla pays half before loading · Cash/.test(txt) && !/GCash or cash/.test(txt), 'the banner says Cash, not “GCash or cash”');
+await D.screenshot({ path: 'pm/driver-cash-declared.png', fullPage: true });
+const nt = await D.evaluate(() => (S.nt || []).filter(n => n.h == 'How the customer pays').map(n => n.b).pop());
+ok(/made for GCash, but they now pay by cash/.test(nt || ''), 'the driver’s notification flags the change');
+/* the customer sees their own choice confirmed */
+await C.evaluate(() => ZAPI.refresh().then(() => { location.hash = '#home'; view = 'home'; render(); })); await sleep(1200);
+ok(/You chose to pay the down payment of .* by cash/.test(await C.innerText('#app')), 'the customer’s banner confirms “You chose to pay … by cash”');
+/* the driver records it */
+ok((await act(D, 'driverPay', { id: idG, kind: 'down', g: 0, c: due, rcv: due })).ok, 'driver records the cash payment');
+ok(!errs.length, 'no page errors ' + errs.join(' | '));
+await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

@@ -1,0 +1,22 @@
+/* shared/charts.css: the chart styles (see charts.js) */
+.zad-svg { width: 100%; height: auto; display: block; }
+.zad-svg.dn { width: 150px; flex: none; }
+.zad-gl { stroke: var(--bd); stroke-width: 1; }
+.zad-ax { fill: var(--mu); font-size: 10px; }
+.zad-ctr { fill: var(--tx); font-size: 17px; font-weight: 700; }
+.zad-dn { display: flex; gap: 16px; align-items: center; }
+.zad-lg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1; }
+.zad-lg li { display: grid; grid-template-columns: 12px 1fr auto 40px; gap: 8px; align-items: center; font-size: 14px; }
+.zad-lg i { width: 12px; height: 12px; border-radius: 3px; }
+.zad-lg small { color: var(--mu); text-align: right; }
+.zad-tv { margin-top: 8px; font-size: 13px; }
+.zad-tv summary { cursor: pointer; color: var(--mu); }
+.zad-tv table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.zad-tv th, .zad-tv td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--bd); }
+.zad-empty { margin: 8px 0; padding: 18px 0; color: var(--mu); font-size: 14px; }
+.zad-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.zad-charts > * { min-width: 0; }
+.zad-chart { min-width: 0; max-width: 100%; overflow: hidden; }
+.zad-chart h2 { font-size: 16px; margin: 0; }
+.zad-chart > p { margin: 2px 0 8px; font-size: 13px; }
+@media (max-width: 900px) { .zad-charts { grid-template-columns: 1fr; } }

@@ -89,7 +89,6 @@ header {
   background: var(--nav);
   border: 1px solid var(--bd);
   border-radius: 999px;
-  backdrop-filter: blur(10px);
   box-shadow: var(--shadow);
 }
 .logo {
@@ -584,7 +583,6 @@ textarea:focus {
   background: rgba(40, 40, 48, 0.72);
   border: 1px solid #3a3a44;
   border-radius: 18px;
-  backdrop-filter: blur(6px);
 }
 .sp span {
   display: block;
@@ -698,7 +696,7 @@ textarea:focus {
   color: var(--ac2);
 }
 .faq details[open] {
-  background: linear-gradient(135deg, var(--acd), #4c1d95);
+  background: var(--acd);
   border-color: transparent;
   color: #fff;
 }
@@ -712,7 +710,7 @@ textarea:focus {
   line-height: 1.6;
 }
 .cta {
-  background: linear-gradient(135deg, #2b1850, #121217);
+  background: #1c1a26;
   border: 1px solid #2a2a32;
   color: #fff;
   border-radius: 26px;
@@ -3223,9 +3221,9 @@ label {
   min-height: 44px;
   padding: 0 16px;
   border-radius: 8px;
-  border: 1.5px solid #0b0d14;
+  border: 1.5px solid #fff;
   background: transparent;
-  color: #0b0d14;
+  color: #fff;
   font: 500 15px var(--text);
   cursor: pointer;
   transition:
@@ -3233,8 +3231,8 @@ label {
     color 0.12s;
 }
 .stage[aria-pressed='true'] {
-  background: #0b0d14;
-  color: var(--ac);
+  background: #fff;
+  color: #0b0d14;
 }
 .zbar {
   display: grid;
@@ -3984,4 +3982,13 @@ main {
     flex-wrap: wrap;
     overflow-x: visible;
   }
+}
+
+/* a form that was sent: the button turns into a confirmation */
+.btn.is-sent, .btn.is-sent:disabled {
+  background: var(--ok, #1f7a4d) !important;
+  border-color: var(--ok, #1f7a4d) !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  cursor: default;
 }
