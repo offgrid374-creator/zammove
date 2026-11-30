@@ -1,10 +1,30 @@
 'use strict';
 /* HTTP API. Every change goes through POST /api/act/:name, which runs a server-side rule as the logged-in user. */
 const express = require('express');
+const compression = require('compression');
+const fs = require('fs');
 const geo = require('./geo');
+const C = require('./domain/constants');
 const path = require('path');
 const { signToken, readToken, hashPassword } = require('./util');
 const { emptyState } = require('./state');
+const { createMedia } = require('./media');
+const { fieldFor } = require('./domain/fields');
+const { createLimiter } = require('./ratelimit');
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
+  "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  'report-uri /api/csp-report',
+].join('; ');
 
 function createApp({ state, domain, cfg }) {
   const app = express();
@@ -16,12 +36,21 @@ function createApp({ state, domain, cfg }) {
          servers require a Referer and block map tiles without one ('same-origin' sent none). */
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
+      /* report-only for now: browsers tell /api/csp-report what the policy would have blocked, nothing is blocked yet.
+         script-src needs 'unsafe-inline' because index.html has inline scripts; remove it once those move to files. */
+      'Content-Security-Policy-Report-Only': CSP,
     });
     next();
   });
+  app.use(compression()); // JSON and scripts are sent compressed
   app.use(express.json({ limit: '8mb' }));
 
   const api = express.Router();
+  /* what the API returns is private to the person who asked: never kept by a browser or a proxy */
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   const tokenOf = req => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   /* resolve the user from the token against the CURRENT state (tokens die on password reset or suspension) */
   const userOf = token => {
@@ -30,7 +59,9 @@ function createApp({ state, domain, cfg }) {
     const u = state.S.users.find(x => x.em == p.em);
     return u && (u.tv || 0) === p.tv && u.status != 'suspended' ? u : null;
   };
-  const view = me => ({ ...domain.view(me), version: state.version });
+  const media = createMedia(cfg.tokenSecret);
+  /* big photos leave as short signed addresses (see media.js), not as inline base64 */
+  const view = me => ({ ...media.slim(domain.view(me)), version: state.version });
   const fail = (res, e) => {
     console.error('[zammove]', e);
     res.status(500).json({ ok: false, err: 'Could not save. Nothing was changed. Please try again.' });
@@ -43,6 +74,16 @@ function createApp({ state, domain, cfg }) {
     lastSweep = Date.now();
     return domain.h.sweep();
   };
+  api.get('/media/:hash', media.serve);
+  /* what the report-only policy would have blocked: counted and the first few kept in the server log */
+  let cspSeen = 0;
+  api.post('/csp-report', express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '20kb' }), (req, res) => {
+    if (cspSeen++ < 20) {
+      const r = (req.body && (req.body['csp-report'] || (Array.isArray(req.body) ? (req.body[0] || {}).body : req.body))) || {};
+      console.warn('[csp-report]', r['violated-directive'] || r.effectiveDirective || '?', String(r['blocked-uri'] || r.blockedURL || '').slice(0, 120));
+    }
+    res.status(204).end();
+  });
   api.get('/health', (req, res) => res.json({ ok: true, store: state.store.kind, version: state.version }));
 
   api.get('/state', async (req, res) => {
@@ -65,9 +106,22 @@ function createApp({ state, domain, cfg }) {
     reset: 'resetPassword',
     'owner-setup': 'ownerSetup',
   };
+  /* per address: sign-in tries and new accounts / reset requests (the account lockout still applies on top) */
+  const authLimit = {
+    login: createLimiter('login', 100, 10 * 60e3),
+    signup: createLimiter('signup', 20, 60 * 60e3),
+    forgot: createLimiter('forgot', 20, 60 * 60e3),
+    reset: createLimiter('reset', 20, 60 * 60e3),
+    'owner-setup': createLimiter('owner-setup', 20, 60 * 60e3),
+  };
   api.post('/auth/:op', async (req, res) => {
     const fn = AUTH[req.params.op];
     if (!fn) return res.status(404).json({ ok: false, err: 'Unknown request.' });
+    const lim = authLimit[req.params.op](req.ip);
+    if (lim.limited) {
+      res.set('Retry-After', String(lim.retry));
+      return res.status(429).json({ ok: false, err: `Too many attempts from this device. Try again in ${Math.ceil(lim.retry / 60)} minute${lim.retry > 90 ? 's' : ''}.` });
+    }
     try {
       const r = await state.run(() => domain.auth[fn](req.body || {}, cfg.ownerSetupCode));
       const { user, ...rest } = r;
@@ -113,11 +167,11 @@ function createApp({ state, domain, cfg }) {
   };
   api.get(
     '/geo/search',
-    geoRoute(async q => ({ results: await geo.search(q.q) }))
+    geoRoute(async q => ({ results: await geo.search(q.q, q.svc, state.S.cfg.rentAreas && state.S.cfg.rentAreas.length ? state.S.cfg.rentAreas : C.DEFAULT_RENT_AREAS) }))
   );
   api.get(
     '/geo/reverse',
-    geoRoute(async q => ({ place: await geo.reverse(q.lat, q.lng) }))
+    geoRoute(async q => ({ place: await geo.reverse(q.lat, q.lng, q.svc, state.S.cfg.rentAreas && state.S.cfg.rentAreas.length ? state.S.cfg.rentAreas : C.DEFAULT_RENT_AREAS) }))
   );
   api.get(
     '/geo/route',
@@ -127,14 +181,35 @@ function createApp({ state, domain, cfg }) {
   /* actions that price a trip get the road distance from OSRM first (computed here, never trusted from the browser) */
   const ROAD = new Set(['quote', 'createBooking', 'requote']);
 
+  /* Idempotency: for actions that create a record or move money the browser sends a key (idk) made from what it sends.
+     The same person sending the same key again within 2 minutes (a double tap, a retry after a dropped connection)
+     gets the first answer back instead of running the rule a second time. Only successes are remembered, so a
+     refused attempt can always be corrected and sent again. */
+  const IDEMP = new Set(['createBooking', 'createRental', 'createIncident', 'submitProof', 'payCancelFee', 'driverPay', 'rentalPay', 'ownerRemitSend', 'ownerHelper', 'ownerPayDriver']);
+  const idem = new Map(); // "email|action|key" -> promise of the first answer
+  const IDEM_MS = 2 * 60e3;
+
   api.post('/act/:name', async (req, res) => {
     const fn =
       Object.prototype.hasOwnProperty.call(domain.actions, req.params.name) &&
       domain.actions[req.params.name];
     if (!fn) return res.status(404).json({ ok: false, err: 'Unknown action.' });
     const token = tokenOf(req);
-    const body = { ...(req.body || {}) };
+    const body = media.restore({ ...(req.body || {}) }); // a photo address sent back becomes the stored picture again
     delete body.__road;
+    const idk = typeof body.idk == 'string' && /^[\w-]{8,64}$/.test(body.idk) ? body.idk : '';
+    delete body.idk;
+    const who = (readToken(token, cfg.tokenSecret) || {}).em,
+      ikey = idk && who && IDEMP.has(req.params.name) ? who + '|' + req.params.name + '|' + idk : '';
+    let settle = null;
+    if (ikey) {
+      if (idem.has(ikey)) {
+        const first = await idem.get(ikey);
+        if (first && first.ok) return res.json({ ...first, dup: true, state: view(userOf(token)) });
+      }
+      /* claim the key now, before any waiting, so a second copy that arrives meanwhile waits for this one */
+      idem.set(ikey, new Promise(r => (settle = r)));
+    }
     if (ROAD.has(req.params.name)) {
       /* the road distance comes from an outside service: wait at most 3 s, then price by the straight-line estimate */
       const rk = await Promise.race([
@@ -145,13 +220,31 @@ function createApp({ state, domain, cfg }) {
     }
     try {
       let me = null;
-      const r = await state.run(() => {
+      const job = state.run(() => {
         me = userOf(token);
         if (!me) return { ok: false, err: 'Please log in again.', auth: true };
         sweepNow();
         return fn(me, body);
       });
+      if (ikey) {
+        const mine = idem.get(ikey),
+          drop = () => idem.get(ikey) === mine && idem.delete(ikey);
+        job.then(
+          x => {
+            settle(x);
+            x && x.ok ? setTimeout(drop, IDEM_MS).unref() : drop();
+          },
+          () => (settle(null), drop())
+        );
+        if (idem.size > 2000) for (const k of idem.keys()) { idem.delete(k); if (idem.size < 1000) break; }
+      }
+      const r = await job;
       if (r.auth) return res.status(401).json(r);
+      /* say which form field a refusal is about, so the browser can mark it (the rules only return a message) */
+      if (r.ok === false && !r.field) {
+        const f = fieldFor(req.params.name, r.err);
+        if (f) r.field = f;
+      }
       res.json({ ...r, state: view(userOf(token)) });
     } catch (e) {
       fail(res, e);
@@ -199,6 +292,29 @@ function createApp({ state, domain, cfg }) {
   app.use('/api', api);
   app.use('/api', (req, res) => res.status(404).json({ ok: false, err: 'Not found.' }));
   app.get('/', (req, res) => res.redirect('/customer/'));
+  /* the production build (npm run build:web) is used only while it is newer than every source file, so
+     an edited source file is always what the browser gets and a stale build is never served */
+  const distState = {};
+  const distFresh = name => {
+    const c = distState[name] || (distState[name] = { t: 0, ok: false });
+    if (Date.now() - c.t < 3000) return c.ok;
+    c.t = Date.now();
+    try {
+      const dir = path.join(cfg.frontendDir, name, 'dist'),
+        meta = JSON.parse(fs.readFileSync(path.join(dir, '.build.json'), 'utf8'));
+      c.ok = process.env.NO_DIST != '1' && meta.sources.every(f => fs.statSync(path.join(cfg.frontendDir, f)).mtimeMs <= meta.t);
+    } catch (e) {
+      c.ok = false;
+    }
+    return c.ok;
+  };
+  for (const name of ['customer', 'admin']) {
+    const serve = express.static(path.join(cfg.frontendDir, name, 'dist'), {
+      index: 'index.html',
+      setHeaders: (res, f) => res.set('Cache-Control', /app\.[0-9a-f]{8}\.(js|css)$/.test(f) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+    });
+    app.use('/' + name, (req, res, next) => (distFresh(name) ? serve(req, res, next) : next()));
+  }
   app.use(express.static(cfg.frontendDir, { extensions: ['html'], index: 'index.html' }));
   return app;
 }
