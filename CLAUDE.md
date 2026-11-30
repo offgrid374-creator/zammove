@@ -46,7 +46,8 @@ Zamove/
 
 ### Frontend architecture (important)
 
-- Plain JavaScript files loaded in order (`js/01` … `js/25`). There is no bundler.
+- Plain JavaScript files loaded in order (`js/01` … `js/40`, plus `shared/*.js`). In development each file is its own `<script>`. `npm run build:web` (`scripts/build-web.js`, esbuild) writes `frontend/<app>/dist/` with one minified, content-hashed script and style sheet; each source file still runs as its own script in page order (a loader inserts them one by one), so top-level `const`/`let` behave exactly as before. The server uses `dist/` only while it is newer than every source file (`dist/.build.json`), so an edited file shows at once and a stale build is never served; `NO_DIST=1` turns it off.
+- `S` and `view` are top-level `let`s: they are **not** `window.S` / `window.view`. Use `typeof S != 'undefined'`.
 - **Each layer wraps the global `render()`** (`const _r = render; render = function () { … }`) and often redraws parts of the page. A later file can override an earlier screen.
 - Each layer has its own `document.addEventListener('click', …, true)` capture handler and reacts to `data-a="<action>"` attributes. Pick a unique prefix per file (`zb-` trips, `z7-` 17-improve, `z23-` cases, `zr-` report button, `fx-` rentals, `vz-` verification, `w-` workspaces, `zo-` ops).
 - Data comes from `S` (the state from `/api/state`); call the server with `ZAPI.act(name, payload)` then `ZAPI.refresh()` / `render()`.
@@ -57,7 +58,8 @@ Zamove/
 
 ```bash
 # from Zamove/
-npm start                    # backend on http://localhost:3000 (customer app /customer/, admin /admin/)
+npm start                    # builds the web bundles, then the backend on http://localhost:3000 (customer /customer/, admin /admin/)
+npm run build:web            # rebuild frontend/*/dist (bundled, minified, hashed); optional in development
 npm --prefix backend test    # all backend tests
 npm run demo                 # rebuild demo/ — run after ANY frontend or backend change
 npm run css                  # rebuild tailwind.css after editing tw.css or Tailwind classes
@@ -148,6 +150,32 @@ Rentals created from now on carry `hv: 1` (tests: `t.hv = true`; older tests dro
 - Pricing actions wait at most 3 s for the OSRM road distance, then use the straight-line estimate.
 - Known: the admin view is ~2 MB because rental/application photos travel inline; it is refreshed every 10 s.
 
+### Payment method, Submitted button, faces and movers, admin overview (2026-11-29)
+- **Preferred payment**: the booking form asks "How do you plan to pay?" (Cash / GCash / Cash + GCash, default Cash) and stores `b.pmPref` (`createBooking` `pm`). The driver sees it on the request and the trip. At pickup the customer's declaration (`payDeclare`) is what counts; if it differs from `pmPref` the driver's notification says so. The driver's record-payment form (`09-workspaces.js` `pf`) shows only the fields of the declared method (else the booked one); "The customer pays another way" shows all. Banners follow the method (`20-driver-trip.js` `how`, `34-guide.js`).
+- **Submit buttons** (booking, report, both rental forms) read "Submitting…", then "Submitted ✓" (disabled, ~1 s) before the app moves on (`busyBtn(t, label)` / `sentBtn` in `02-upgrade.js`).
+- **Profile photo** for everyone (Profile page, `11-fleet.js`; server `setPhoto`); shown in the header, on the driver card, and to the driver on the customer card. A driver cannot be approved without one (`workspace.js`).
+- **Movers** (the `helpers` of an owner): name, phone, birth date (18+ , `C.MOVER_MIN_AGE`), face photo, ID photo (private), experience, consent. Status `Pending` → `Approved`/`Rejected` by an administrator (`moverReview`, Admin Panel → People → Movers); older helpers without a status count as Pending. Only approved movers (and the owner's approved drivers) are in `h.crewOf` and can be named (`bookHelpers`). Changing name, birth date or a photo sends a mover back to Pending. Customers get name, age, photo and experience through `h.moverPublic` (never phone, birth date or ID).
+- **Admin Panel** (`admin-ui.js`): Overview = key numbers, "Needs a decision", "On the road" and four SVG charts (no library; each has a table view; colours checked with the dataviz validator); breadcrumb and tab title; folded menu groups (Fleet & rentals and System start folded, saved in `localStorage.zad_fold`); Bookings split into "Needs action" and "All bookings". Browser tests that click admin menu items must expand the groups first.
+- Tests: `backend/test/paymethod.test.js`, `people.test.js`; browser `paymethod_e2e`, `submit_e2e`, `movers_e2e`.
+
+### Geographic scope: hauling vs rentals (2026-11-30)
+- **Two separate rules.** Hauling and moving: Zamboanga City only (`C.inZC`, checked on pickup AND drop-off in `bookings.js`; the message is `C.HAUL_ONLY_MSG`). Vehicle rental: any approved rental area. Never apply one to the other.
+- **Rental areas** live in `S.cfg.rentAreas` (settings table; defaults in `C.DEFAULT_RENT_AREAS`: Zamboanga City by its boundary, plus Zamboanga del Sur, Sibugay and del Norte as circles). Each area has `on`, `fee`, and (non-city) centre + `r` km. `C.rentAreaOf(areas, text)` decides: coordinates first, then the name. Administrators manage them with `rentAreaSave` / `rentAreaDel` (Admin Panel → Fleet & rentals → Rental areas); the public state carries `rentAreas`.
+- `createRental` checks pickup and return by area, adds the fee of the pickup area plus the return area when it is a different one (`locFee`, `puA`, `rtA`; `tot` includes it, date changes keep it), and honours an owner's optional `v.rent.areas` (`vehRent` `areas`). The rental GPS alert fires on leaving every approved area.
+- **Autocomplete**: `/api/geo/search` and `/api/geo/reverse` take `svc=rent` (search the approved areas, label the area) or default to hauling (city only). The server filters the results itself. `36-areas.js` adds rental suggestions, the "Pickup in … · return in … · fee" line, "Use my current location" for rentals, and the hauling message under `#pu`/`#dr`.
+- **Owner screen**: each vehicle card on the owner's Rentals page lists the approved areas as tick boxes (all ticked = everywhere, stored as no `areas`; none ticked is refused). `vehRent` takes `areas`.
+- Tests: `backend/test/areas.test.js`, browser `areas_e2e`, `ownerareas_e2e`. `rentflow_e2e` is stale (needs an old rental id).
+
+### Speed, form errors, look, security (2026-11-30, NEXT_STAGE_SYSTEM_IMPROVEMENT.md)
+- **Transfer**: gzip (`compression`), API answers `Cache-Control: no-store`, hashed bundles `immutable`. **Photos** leave the server as `/api/media/<sha1>?b=<30-min bucket>&s=<hmac>` (`src/media.js`): `media.slim` on every view, `media.restore` on every action body (an address sent back becomes the stored data URL again), `GET /api/media/:hash` checks the signature (current or previous bucket) and answers `private, max-age=1800`. Storage is unchanged. Frontend image checks (`okImg`/`okI`) accept both forms. Admin state went from ≈2.1 MB to 141 KB per refresh.
+- **Field errors**: `domain/fields.js` maps (action, message) → field; `app.js` adds `r.field` to refusals. `js/37-fielderr.js` maps field → box id per action, marks it (`aria-invalid`, message under it, focus) and clears on edit. **Drafts** of the booking and rental text fields in sessionStorage (per user, this tab), dropped on success; never passwords, references, GCash numbers, photos or licence numbers.
+- **Look**: header rainbow stripe, header/nav blur, purple gradient fills and the 🚚 map pins removed (the dark landing hero overlays stay). `js/38-pagehead.js` adds a breadcrumb on pages below a workspace's first page and a purpose line (table `P`), re-applied by a MutationObserver because some pages redraw after the first draw. Admin phone bottom bar: no group toggles, every page listed, scrolls inside itself; chart cards no longer widen the page.
+- **Charts**: `shared/charts.js` (`ZCH.barChart`, `ZCH.donut`, `ZCH.empty`) + `shared/charts.css`, used by the Admin overview and `js/39-rolecharts.js` (owner: trips/collected per week + vehicle status; driver: trips and own share per week; cashier queue: Cash vs GCash 30 days + remittance status). Colours: #2b5c94, #15803d, #b45309, #9f1239 (validated).
+- **Security**: `Content-Security-Policy-Report-Only` (reports to `POST /api/csp-report`, logged; `script-src` keeps 'unsafe-inline' until index.html's inline scripts move to files). Per-address limits on `/api/auth/*` (`src/ratelimit.js`: login 100/10 min, signup/forgot/reset/owner-setup 20/h) on top of the per-account lockout. Idle sign-out in `shared/api.js` (`ZM_IDLE_MIN`: admin 20, customer app 120).
+- **Idempotency**: `ZAPI.act` adds `idk` (hash of action + payload) for createBooking, createRental, createIncident, submitProof, payCancelFee, driverPay, rentalPay, ownerRemitSend, ownerHelper, ownerPayDriver; the server answers a repeat from the same person within 2 min with the first answer (`dup: true`); only successes are remembered.
+- **Feedback**: `shared/api.js` shows a 3 px progress bar when a POST takes over 250 ms. `shared/confirm.js` `ZCONFIRM(msg, {title, ok, cancel, danger})` replaces every `confirm()` and the "tap Cancel again" toast (focus starts on the safe button). `js/41-skeleton.js` shows grey placeholders (and `aria-busy`) while a signed-in page waits for its first data, so empty lists never flash "No bookings yet". `js/40-a11y.js` makes `a[data-a]` without href focusable buttons (Enter/Space). axe on landing, customer home/book/bookings/rent, driver requests, owner dashboard, admin overview: 0 violations.
+- Tests: `backend/test/media.test.js`, `fields.test.js`, `security.test.js`; browser `media_e2e`, `fielderr_e2e`, `polish_e2e`, `chartdata_e2e`, `robust_e2e`, `skel_e2e`. The demo build now copies `frontend/shared` to `demo/app/shared` (`reports.js` was missing there before). Tests that relied on native `confirm()` must accept the new dialog (e.g. `addInitScript(() => { window.ZCONFIRM = async () => true; })`).
+
 ### Booking loophole fixes (`test/loophole.test.js`)
 - Late driver (in `h.sweep`): at `LATE_MIN` (30) past pickup time the customer, driver, staff and owner are told once (`b.lateWarn`); still `Accepted` at `GHOST_MIN` (90) → strike, job taken back (`No driver found`, driver added to `declined`, linked reserved pick-up released, `b.ghosted`). A driver already "On the Way" is never replaced automatically.
 - Stalled trip: `Down Payment Confirmed` / `Items Loaded` / `In Transit` with no event for trip duration + 2 h and no GPS in 30 min → staff and customer told once (`b.stallWarn`).
@@ -178,10 +206,10 @@ Anonymous visitors no longer get `haulList`/ratings; ratings only for visible us
 
 ## 6. Testing
 
-- Backend: `npm --prefix backend test` (178 tests). New rules always get a test file (recent: `catalog`, `people`, `extras`, `discount`, `policy`, `confirm`, `declare`).
+- Backend: `npm --prefix backend test` (209 tests). New rules always get a test file (recent: `catalog`, `people`, `extras`, `discount`, `policy`, `confirm`, `declare`).
 - Browser: scripts in `backend/test/e2e/browser/*.mjs` use `playwright-core` with the installed Chrome (`C:/Program Files/Google/Chrome/Application/chrome.exe`). `playwright-core` is NOT a repo dependency: install it in a scratch folder (`npm i playwright-core`) and run the scripts from there against the scratch server on port 3100. Some scripts expect extra setup: `confirm_e2e` reads a `jj.txt` with a customer email; `p12_e2e` needs `SPW`/`BEW` env paths and restarts its own server; `rentflow`/`verflow` expect probe files from older runs. Reset the scratch data between runs (a busy test driver makes later runs fail). **Stop the old 3100 server first** (a PowerShell one-liner inside bash loses its `$` variables; use a .ps1 file) — otherwise the old process keeps serving stale state and old code.
 - `sys_e2e.mjs` is the broad check: every page for every role at 390 / 768 / 1366 px (overflow, page errors, 5xx), a full booking to Completed, the cargo pop-up closing, and the admin panel. Last result: 0 issues.
-- Known outdated assertions (intended behaviour changed): `report_e2e` expects the pop-up to close after sending (it now shows a review step); `gcash_e2e` looks for the refund prompt on Home (moved off Home); `return2_e2e` expects GCash to go to the cashier.
+- Known outdated assertions (intended behaviour changed): `report_e2e` expects the pop-up to close after sending (it now shows a review step); `people_e2e` registers a mover without birth date, face photo and consent (now required; `movers_e2e` covers the new flow); `gcash_e2e` looks for the refund prompt on Home (moved off Home); `return2_e2e` expects GCash to go to the cashier.
 
 ## 7. Git state at handoff
 
@@ -201,7 +229,8 @@ Anonymous visitors no longer get `haulList`/ratings; ratings only for visible us
 
 ## 9. Gotchas learned the hard way
 
-- The app paints a colour stripe on every `<header>` and centers children of `[role=dialog]`: new pop-ups use a plain `div` header and `align-items: stretch`.
+- The app centers children of `[role=dialog]`: new pop-ups use a plain `div` header and `align-items: stretch`. (The colour stripe on every `<header>` was removed on 2026-11-30.)
+- An edit that adds a script or style sheet to `index.html` is picked up by the build automatically; one that adds a CSS `url()` with a relative path makes the build stop (it would break after bundling).
 - Global `li.ok` and button margin styles leak into new components; use your own class names.
 - A redraw from another layer can wipe your injected HTML; inject after `setTimeout(0)` or in the shared `.z7-box`.
 - `h.ev(b, by, to, note)` changes the booking status; push to `b.ev` directly for a note without a status change.
