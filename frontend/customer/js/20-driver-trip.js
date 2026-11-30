@@ -161,7 +161,6 @@
     const cards = app ? [...app.querySelectorAll(':scope > .card.zc')] : [];
     if (!cards.length || app.querySelector('.ztd')) return;
     const h1 = app.querySelector(':scope > h1');
-    const tools = app.querySelector('.z7-box');
     cards.forEach((card, n) => {
       const id = ((card.querySelector('h2') || {}).textContent || '').split('·')[0].trim(),
         b = S.bk.find(x => x.id == id);
@@ -170,6 +169,7 @@
         c = custOf(b);
       const wrap = document.createElement('div');
       wrap.className = 'ztd';
+      wrap.dataset.id = b.id;
       wrap.innerHTML = `<div class="ztd-head"><div class="zb-ref"><${n ? 'h2' : 'h1'}>Active trip · ${esc(b.id)}</${n ? 'h2' : 'h1'}><span class="zb-pill ${tone == 'ok' ? 'ok' : tone == 'bad' ? 'bad' : 'wait'}">${esc(pt)}</span></div></div><div class="ztd-next t-${tone}"><div><span>${tone == 'warn' ? 'Waiting at pickup' : 'Next step'}</span><h2>${title}</h2>${subt ? `<p>${subt}</p>` : ''}</div><div class="ztd-go"></div></div><div class="ztd-loc"></div><div class="zt-grid"><div class="zt-l"></div><div class="zt-r"></div></div>`;
       const go = wrap.querySelector('.ztd-go'),
         L = wrap.querySelector('.zt-l'),
@@ -224,16 +224,103 @@
         (wrap.querySelector('.ztd-loc') || wrap.querySelector('.ztd-next')).insertAdjacentElement('afterend', route); // the location line is absent until sharing starts
       }
       R.insertAdjacentHTML('beforeend', custCard(b) + collectCard(b));
-      if (tools && !n) {
-        tools.classList.add('ztd-tools');
-        R.appendChild(tools);
+      /* this trip's own tools (17-improve.js); they used to all land under the first trip */
+      if (window.ZM_TRIPTOOLS) {
+        const tl = window.ZM_TRIPTOOLS(b.id);
+        if (tl) R.insertAdjacentHTML('beforeend', tl.replace('class="card z7-card"', 'class="card z7-card ztd-tools"'));
       }
       card.replaceWith(wrap);
       setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
       setTimeout(() => window.dispatchEvent(new Event('zm-refit')), 120); // zoom the route map to the route at its new size
     });
     if (h1 && app.querySelector('.ztd h1')) h1.remove();
+    tripTabs(app);
   };
+
+  /* ---------- two or more trips: one at a time, chosen from tabs at the top ----------
+     Sorted by pickup time; the trip already under way (or else the earliest) is marked Next and opens first.
+     The choice is kept while the page redraws (this tab only). */
+  const CUR_KEY = 'ztd-cur';
+  let curTrip = '';
+  try {
+    curTrip = sessionStorage.getItem(CUR_KEY) || '';
+  } catch (e) {}
+  const pickAt = b => new Date(`${b.dt}T${b.tm || '00:00'}:00+08:00`).getTime() || 0;
+  const pickLabel = b =>
+    new Date(pickAt(b)).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+  const tripTabs = app => {
+    const W = [...app.querySelectorAll(':scope > .ztd[data-id]')];
+    if (W.length < 2) return;
+    const B = W.map(w => S.bk.find(x => x.id == w.dataset.id)).filter(Boolean),
+      byTime = B.slice().sort((a, b) => pickAt(a) - pickAt(b)),
+      next = B.slice().sort((a, b) => (a.st == 'Accepted') - (b.st == 'Accepted') || pickAt(a) - pickAt(b))[0].id;
+    if (!B.some(b => b.id == curTrip)) curTrip = next;
+    const head = document.createElement('h1');
+    head.className = 'ztd-h';
+    head.textContent = `Active trips (${B.length})`;
+    const bar = document.createElement('div');
+    bar.className = 'ztd-tabs';
+    bar.setAttribute('role', 'tablist');
+    bar.setAttribute('aria-label', 'Your active trips');
+    bar.innerHTML = byTime
+      .map(b => {
+        const [pill, tone] = NEXT(b),
+          sel = b.id == curTrip,
+          id = esc(b.id);
+        return `<button type="button" role="tab" class="ztd-tab${sel ? ' on' : ''}" id="ztd-tab-${id}" aria-controls="ztd-p-${id}" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-ztd="${id}"><span class="ztd-tid"><b class="n">${id}</b>${b.id == next ? '<em>Next</em>' : ''}${tone == 'warn' || tone == 'bad' ? '<i class="ztd-dot" role="img" aria-label="needs your action"></i>' : ''}</span><span class="ztd-tsub">${first(custOf(b).name)} · ${esc(pickLabel(b))}</span><span class="ztd-tst">${esc(pill)}</span></button>`;
+      })
+      .join('');
+    W[0].before(head);
+    head.after(bar);
+    let at = bar;
+    byTime.forEach(b => {
+      const w = W.find(x => x.dataset.id == b.id);
+      at.after(w);
+      at = w;
+    });
+    W.forEach(w => {
+      const id = w.dataset.id;
+      w.id = 'ztd-p-' + id;
+      w.setAttribute('role', 'tabpanel');
+      w.setAttribute('aria-labelledby', 'ztd-tab-' + id);
+      w.hidden = id != curTrip;
+      const h = w.querySelector('.ztd-head h1'); // one h1 on the page: "Active trips"
+      if (h) {
+        const h2 = document.createElement('h2');
+        h2.innerHTML = h.innerHTML;
+        h.replaceWith(h2);
+      }
+    });
+  };
+  const showTrip = id => {
+    curTrip = id;
+    try {
+      sessionStorage.setItem(CUR_KEY, id);
+    } catch (e) {}
+    document.querySelectorAll('.ztd-tab').forEach(t => {
+      const on = t.dataset.ztd == id;
+      t.classList.toggle('on', on);
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('#app > .ztd[data-id]').forEach(w => (w.hidden = w.dataset.id != id));
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 30); // the map of the trip now shown takes its size
+    setTimeout(() => window.dispatchEvent(new Event('zm-refit')), 90);
+  };
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-ztd]');
+    if (t) showTrip(t.dataset.ztd);
+  });
+  document.addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.ztd-tab');
+    if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const L = [...document.querySelectorAll('.ztd-tab')],
+      i = L.indexOf(t),
+      j = e.key == 'Home' ? 0 : e.key == 'End' ? L.length - 1 : (i + (e.key == 'ArrowRight' ? 1 : -1) + L.length) % L.length;
+    e.preventDefault();
+    L[j].focus();
+    showTrip(L[j].dataset.ztd);
+  });
 
   /* live waiting timer (C08c) */
   setInterval(() => {

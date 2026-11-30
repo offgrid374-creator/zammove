@@ -237,9 +237,10 @@
     const names = PL.map(p => p[0]);
     return [cur, ...names.filter(n => n != cur)].map(n => `<option ${n == cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   };
-  const drvTools = () => {
+  /* the tools of one trip; on the Active trip page 20-driver-trip.js puts them inside that trip (ZM_TRIPTOOLS) */
+  const drvTools = only => {
     const em = me(),
-      act = (S.bk || []).filter(b => b.drvUser == em && !DONE.includes(b.st) && b.st != 'Pending');
+      act = (S.bk || []).filter(b => b.drvUser == em && !DONE.includes(b.st) && b.st != 'Pending' && (!only || b.id == only));
     if (!act.length) return '';
     return act
       .map(b => {
@@ -279,6 +280,7 @@
     const a = document.activeElement;
     return a && a.id && /^z7-/.test(a.id);
   };
+  window.ZM_TRIPTOOLS = id => drvTools(id);
   const after = () => {
     if (!S.me) return;
     bookExtras();
@@ -295,7 +297,7 @@
     if (ws == 'customer' && v == 'reports') html = changeCard();
     if (ws == 'driver') {
       const pg = (S.wp || {}).driver || 'dash';
-      html = drvCases() + drvTools() + (['dash', 'earn', 'req'].includes(pg) ? cashBar() : '');
+      html = drvCases() + (pg == 'trip' ? '' : drvTools()) + (['dash', 'earn', 'req'].includes(pg) ? cashBar() : ''); // on the trip page each trip shows its own tools
     }
     if (typeof window.ZM_CASES == 'function') {
       const x = window.ZM_CASES(ws, typeof view != 'undefined' ? view : '');
