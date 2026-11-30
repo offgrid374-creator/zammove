@@ -1,10 +1,11 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs';
+import { handoverReady, returnReady, slot } from './_api.mjs';
 fs.mkdirSync('ret2', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const page = async (opt = {}) => { const ctx = await br.newContext({ viewport: { width: 1366, height: 900 }, ...opt }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); return p; };
 const login = async (p, em, ws, wp, pw = 'Demo1234') => {
@@ -27,7 +28,7 @@ const buf = Buffer.from(jpg.split(',')[1], 'base64');
 const fresh = { name: 'p.jpg', mimeType: 'image/jpeg', buffer: buf };
 const PH = Object.fromEntries(['front', 'back', 'left', 'right', 'odo', 'fuel'].map(k => [k, jpg]));
 const veh = await C.evaluate(() => (S.rentList || [])[0]);
-const cr = await act(C, 'createRental', { veh: veh.id, s: day(11), e: day(11), pu: 'Tetuan, Zamboanga City', rt: 'Putik, Zamboanga City', lic: 'N01-23-456789', exp: day(400), ip: jpg, lp: jpg });
+const cr = await act(C, 'createRental', { veh: veh.id, s: slot().day, e: slot().next, pt: slot().hh, rtm: '17:00', pu: 'Tetuan, Zamboanga City', rt: 'Putik, Zamboanga City', lic: 'N01-23-456789', exp: day(400), ip: jpg, lp: jpg });
 if (!cr.ok) throw new Error(cr.err);
 const id = cr.id;
 const owner = await C.evaluate(id => S.rn.find(r => r.id == id).owner, id);
@@ -37,22 +38,20 @@ await act(O, 'rentalDecision', { id, act: 'approve' });
 await act(O, 'rentalSign', { id, how: 'paper', photo: jpg });
 await C.evaluate(() => ZAPI.refresh());
 const r0 = await C.evaluate(id => S.rn.find(x => x.id == id), id), dep = +r0.dep || 2000;
-ok((await act(C, 'rentalPay', { id, amount: dep, method: 'GCash', ref: String(Date.now()).slice(-12) })).ok, 'renter pays the deposit by GCash');
+ok((await act(C, 'rentalPay', { id, amount: dep, method: 'Cash' })).ok, 'renter pays the deposit in cash'); // GCash to the owner is checked in gcash_e2e
 ok((await act(C, 'rentalPay', { id, amount: r0.tot, method: 'Cash' })).ok, 'renter pays the rental fee in cash');
 
-/* 1. owner confirms the cash on screen; GCash waits for the cashier */
+/* 1. owner confirms the cash on screen (the owner holds it) */
 await refresh(O); await O.evaluate(() => { location.hash = '#rent'; render(); }); await sleep(900);
 const box = O.locator('.fx-pays');
-ok(/GCash goes to ZamMove: a cashier verifies it/.test(await box.innerText()), 'owner: GCash shown as waiting for the cashier');
 await box.scrollIntoViewIfNeeded(); await O.screenshot({ path: 'ret2/1-owner-pays.png' });
 await O.locator('[data-a="fx-pv"][data-ok="1"]').first().click(); await sleep(1300);
-const cash = await O.evaluate(id => ZAPI.refresh().then(() => S.pay.find(p => p.bid == id && p.method == 'Cash')), id);
-ok(cash.status == 'Verified' && cash.coll == owner, 'owner confirmed the cash on screen (held by the owner)');
-const A = await page();
-await login(A, 'admin@zammove.test', 'cashier', 'pv', 'TestPass1');
-for (const pid of await A.evaluate(id => S.pay.filter(p => p.bid == id && p.status == 'Submitted').map(p => p.id), id)) await act(A, 'payVerify', { id: pid, ok: true });
+const cash = await O.evaluate(id => ZAPI.refresh().then(() => S.pay.find(p => p.bid == id && p.method == 'Cash' && p.status == 'Verified')), id);
+ok(cash && cash.coll == owner, 'owner confirmed the cash on screen (held by the owner)');
+for (const pid of await O.evaluate(id => S.pay.filter(p => p.bid == id && p.status == 'Submitted').map(p => p.id), id)) await act(O, 'payVerify', { id: pid, ok: true }); // the other cash payment
 await refresh(O);
-ok((await act(O, 'rentalDecision', { id, act: 'release', odo: 1000, fuel: 'Full', ph: PH })).ok, 'released');
+await handoverReady(id, await O.evaluate(() => S.me.em)); // Release code, plate, locations, signed contract
+{ const rel = await act(O, 'rentalDecision', { id, act: 'release', odo: 1000, fuel: 'Full', ph: PH }); if (rel.ok && rel.wait) await act(C, 'hoConfirm', { id, ok: true }); ok(rel.ok, 'released ' + (rel.err || '')); }
 
 /* 2. renter returns: location recorded; one photo file is three days old */
 await refresh(C); await go(C, 'rent');
@@ -80,8 +79,9 @@ ok(/km from the agreed return point/.test(q) && /Open in Maps/.test(q), 'owner s
 ok(/Check before you accept/.test(q) && /Left side/.test(q), 'owner sees the flag');
 ok(/Check it by/.test(q), 'owner sees the deadline');
 await O.locator('.fx-rq').scrollIntoViewIfNeeded(); await O.screenshot({ path: 'ret2/2-owner-check.png' });
+await returnReady(id, owner); // Return code and locations (their screens are in handover_e2e)
 await O.click(`[data-a="fx-rd"][data-id="${id}"][data-match="1"]`); await sleep(1400);
-ok((await act(O, 'rentalDecision', { id, act: 'complete' })).ok, 'owner completes the rental');
+{ const c = await act(O, 'rentalDecision', { id, act: 'complete' }); ok(c.ok, 'owner completes the rental ' + (c.err || '')); }
 
 /* 4. the cash offset: owner earnings + cashier */
 await O.evaluate(() => { S.ws = 'owner'; S.wp.owner = 'earn'; save(); }); await refresh(O);
@@ -89,6 +89,8 @@ const et = await O.innerText('#app');
 ok(/Rental money you collected/.test(et), 'owner earnings explain the cash they collected');
 await O.screenshot({ path: 'ret2/3-owner-earnings.png', fullPage: false });
 const bal = await O.evaluate(() => S.ownerBal);
+const A = await page();
+await login(A, 'admin@zammove.test', 'cashier', 'pv', 'TestPass1');
 await A.evaluate(() => { S.ws = 'cashier'; S.wp.cashier = 'own'; save(); }); await refresh(A);
 const pages = ['sum', 'inc', 'led', 'queue', 'pv'];
 let found = false;

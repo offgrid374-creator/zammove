@@ -12,7 +12,7 @@ const start = async () => {
 const stop = async () => { srv.kill(); await sleep(1200); };
 await start();
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const mk = async () => { const p = await br.newPage({ viewport: { width: 1366, height: 900 } }); p.on('pageerror', e => errs.push(e.message)); return p; };
 const login = async (p, em, ws, wp, pw = 'Demo1234') => {
@@ -114,8 +114,9 @@ await start();
 await D.reload(); await sleep(1200); await D.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1500);
 const nsb = D.locator(`[data-a="ztd-noshow"][data-id="${bid}"]`);
 ok(/Mark as no-show/.test(await nsb.innerText()), 'driver sees "Mark as no-show"');
-D.once('dialog', dlg => dlg.accept());
-await nsb.click(); await sleep(1500);
+await nsb.click(); await sleep(500);
+ok(await D.locator('dialog.zcf[open]').count() == 1, 'the no-show asks for confirmation in the app dialog');
+await D.click('.zcf-ok'); await sleep(1500);
 ok(await D.evaluate(id => ZAPI.refresh().then(() => S.bk.find(b => b.id == id).st == 'Cancelled'), bid), 'driver marked the no-show; the booking closed');
 await C.reload(); await sleep(1200);
 await C.evaluate(() => { location.hash = '#bookings'; view = 'bookings'; render(); }); await refresh(C);

@@ -1,10 +1,11 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs';
+import { as } from './_api.mjs';
 fs.mkdirSync('cf', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const mk = async () => { const p = await br.newPage({ viewport: { width: 1366, height: 900 } }); p.on('pageerror', e => errs.push(e.message)); return p; };
 const login = async (p, em, ws, wp, pw = 'Demo1234') => {
@@ -19,19 +20,23 @@ const day = d => new Date(Date.now() + d * 864e5 + 8 * 36e5).toISOString().slice
 const go = async (p, v) => { await p.evaluate(v => { location.hash = '#' + v; view = v; ZAPI.refresh().then(() => render()); }, v); await sleep(1100); };
 const inc = (p, id) => p.evaluate(id => ZAPI.refresh().then(() => S.inc.find(c => c.id == id)), id);
 
-/* ---- 1. your existing case: withdraw it on the Report page ---- */
-const em = fs.readFileSync('jj.txt', 'utf8').trim();
-const J = await mk(); await login(J, em, 'customer', null, 'TestPass1');
+/* ---- 1. a confirmed report can be withdrawn on the Report page (the demo customer files one through the API first) ---- */
+const AC = await as('customer@zammove.test'), AD = await as('driver3@zammove.test'); // driver2 is used in part 2
+const wb = (await AC('createBooking', { pu: 'Tetuan, Zamboanga City', dr: 'Putik, Zamboanga City', dt: day(27), tm: '11:00', vid: 'w6', mv: 0, it: 'Sofa x1, boxes x3, refrigerator x1', sz: 'M' })).id;
+await AD('setAvail', { s: 'Available' }); await AD('accept', { id: wb }); await AD('step', { id: wb, to: 'On the Way to Pickup' }); // reports need a trip in progress
+const wi = (await AC('createIncident', { bid: wb, cat: 'Delay', sev: 'Medium', w: new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 16), d: 'The driver said there was no change for my payment.' })).id;
+await AC('caseConfirm', { id: wi });
+const J = await mk(); await login(J, 'customer@zammove.test', 'customer');
 await go(J, 'reports');
-const card = J.locator('.z7-it', { hasText: 'IN-KTHC4Y' });
-ok((await card.locator('summary', { hasText: 'Withdraw this report' }).count()) == 1, 'IN-KTHC4Y shows "Withdraw this report"');
+const card = J.locator('.z7-it', { hasText: wi });
+ok((await card.locator('summary', { hasText: 'Withdraw this report' }).count()) == 1, wi + ' shows "Withdraw this report"');
 await card.locator('summary', { hasText: 'Withdraw this report' }).click();
-await J.fill('#z7-wd-IN-KTHC4Y', 'There was no change to give; I paid the exact amount');
+await J.fill('#z7-wd-' + wi, 'There was no change to give; I paid the exact amount');
 await card.scrollIntoViewIfNeeded(); await J.screenshot({ path: 'cf/1-withdraw.png' });
-await J.click('[data-a="z23-wd"][data-id="IN-KTHC4Y"]'); await sleep(1300);
-ok((await inc(J, 'IN-KTHC4Y')).st == 'Withdrawn', 'IN-KTHC4Y withdrawn');
+await J.click(`[data-a="z23-wd"][data-id="${wi}"]`); await sleep(1300);
+ok((await inc(J, wi)).st == 'Withdrawn', wi + ' withdrawn');
 await J.evaluate(() => render()); await sleep(600);
-ok(/Withdrawn/.test(await J.locator('.z7-it', { hasText: 'IN-KTHC4Y' }).innerText()), 'the card now says Withdrawn with the reason');
+ok(/Withdrawn/.test(await J.locator('.z7-it', { hasText: wi }).innerText()), 'the card now says Withdrawn with the reason');
 
 /* ---- 2. report pop-up: review step, then confirm; second one discarded ---- */
 const C = await mk(); await login(C, 'customer@zammove.test', 'customer');

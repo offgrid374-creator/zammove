@@ -3,7 +3,7 @@ import fs from 'fs'; fs.mkdirSync('rw',{recursive:true});
 const B='http://localhost:3100', sleep=ms=>new Promise(r=>setTimeout(r,ms));
 for (let i=0;i<40;i++){try{await fetch(B+'/api/health');break;}catch{await sleep(400);}}
 let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
-const br=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+const br=await chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 const errs=[];
 const login=async(p,em,ws,wp)=>{await p.goto(B+'/customer/'); await sleep(900); const r=await p.evaluate(em=>ZAPI.auth('login',{em,pw:'Demo1234'}),em); await p.evaluate(([me,ws,wp])=>{S.me=me;S.ws=ws;S.wp=S.wp||{}; if(wp) S.wp[ws]=wp; save(); render();},[r.me,ws,wp]); await sleep(1100); await p.evaluate(()=>ZAPI.refresh().then(()=>render())); await sleep(700);};
 const act=(p,n,x)=>p.evaluate(([n,x])=>ZAPI.act(n,x),[n,x]);

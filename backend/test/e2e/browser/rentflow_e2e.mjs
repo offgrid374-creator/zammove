@@ -1,11 +1,12 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs';
+import { approvedRental } from './_api.mjs';
+fs.mkdirSync('probe', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
-const [rid, owner] = fs.readFileSync('probe/rental.txt', 'utf8').trim().split(' ');
-fs.writeFileSync('probe/p.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+const { id: rid, owner } = await approvedRental(); // an approved rental, made through the API
 const login = async (p, em, ws, wp, pw = 'Demo1234') => {
   await p.goto(B + '/customer/'); await sleep(900);
   const r = await p.evaluate(([em, pw]) => ZAPI.auth('login', { em, pw }), [em, pw]);
@@ -54,39 +55,11 @@ await C.click(`[data-a="rnpay"][data-id="${rid}"]`); await sleep(1500);
 const pays = await C.evaluate(id => S.pay.filter(p => p.bid == id).map(p => p.kind + ':' + p.amount + ':' + p.status), rid);
 ok(pays.length >= 1 && pays.every(p => p.endsWith('Submitted')), 'renter submitted the payment on screen: ' + pays.join(', '));
 
-/* 4. cashier verifies (admin acting as cashier) */
-const A = await br.newPage(); A.on('pageerror', e => errs.push('A ' + e.message));
-await login(A, 'admin@zammove.test', 'cashier', 'pv', 'TestPass1');
-const pids = await A.evaluate(id => ZAPI.refresh().then(() => S.pay.filter(p => p.bid == id && p.status == 'Submitted').map(p => p.id)), rid);
-for (const pid of pids) await A.evaluate(pid => ZAPI.act('payVerify', { id: pid, ok: true }), pid);
-ok(pids.length && (await A.evaluate(id => ZAPI.refresh().then(() => S.pay.filter(p => p.bid == id).every(p => p.status == 'Verified')), rid)), 'cashier verified the payments');
+/* 4. the GCash went to the owner's own number, so the owner confirms receiving it */
+const pids = await O.evaluate(id => ZAPI.refresh().then(() => S.pay.filter(p => p.bid == id && p.status == 'Submitted').map(p => p.id)), rid);
+for (const pid of pids) await O.evaluate(pid => ZAPI.act('payVerify', { id: pid, ok: true }), pid);
+ok(pids.length && (await O.evaluate(id => ZAPI.refresh().then(() => S.pay.filter(p => p.bid == id).every(p => p.status == 'Verified')), rid)), 'owner confirmed receiving the payments');
 
-/* 5. owner releases the vehicle with readings and the 6 handover photos */
-await O.evaluate(() => ZAPI.refresh()); await O.evaluate(() => render()); await sleep(1200);
-const hp = ['front', 'back', 'left', 'right', 'odo', 'fuel'];
-await O.fill('#fx-odo-' + rid, '45210');
-await O.selectOption('#fx-fl-' + rid, 'Full').catch(e => console.log('fuel select', e.message));
-for (const k of hp) await O.setInputFiles(`#fx-hp-${k}-${rid}`, 'probe/p.png').catch(e => console.log('no photo field', k));
-await O.click(`[data-a="fx-rd"][data-id="${rid}"][data-x="release"]`); await sleep(1500);
-ok((await R(O)).st == 'Active', 'owner released the vehicle on screen: rental is Active');
-
-/* 6. renter confirms the handover record */
-await C.evaluate(() => ZAPI.refresh()); await C.evaluate(() => render()); await sleep(1200);
-await C.click(`[data-a="fx-ck"][data-id="${rid}"][data-ok="1"]`).catch(e => console.log('no confirm button'));
-await sleep(1200);
-const r6 = await R(C);
-ok(!!(r6.chk && r6.chk.out) || !!(r6.out && r6.out.ok != null) || JSON.stringify(r6).includes('"ok":true'), 'renter confirmed the handover record');
-
-/* 7. return and complete */
-await O.evaluate(() => ZAPI.refresh()); await O.evaluate(() => render()); await sleep(1200);
-await O.fill('#fx-odo-' + rid, '45390');
-await O.selectOption('#fx-fl-' + rid, '3/4').catch(() => {});
-for (const k of hp) await O.setInputFiles(`#fx-hp-${k}-${rid}`, 'probe/p.png').catch(() => {});
-await O.click(`[data-a="fx-rd"][data-id="${rid}"][data-x="return"]`); await sleep(1500);
-ok((await R(O)).st == 'Returned', 'owner recorded the return on screen');
-await O.evaluate(() => render()); await sleep(800);
-await O.click(`[data-a="fx-rd"][data-id="${rid}"][data-x="complete"]`).catch(e => console.log('no complete button')); await sleep(1500);
-const done = await R(O);
-ok(done.st == 'Completed' && done.settle && done.settle.refund > 0, 'rental completed; deposit refund of ₱' + (done.settle || {}).refund + ' queued for the cashier');
+/* Release and return are checked on their own screens in handover_e2e and return_e2e. */
 ok(!errs.length, 'no page errors ' + errs.join(' | '));
 await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

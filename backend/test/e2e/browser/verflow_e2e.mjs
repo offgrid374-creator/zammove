@@ -1,11 +1,12 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs';
+import { loadedBooking } from './_api.mjs';
 fs.mkdirSync('probe', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
-const id = fs.readFileSync('probe/booking.txt', 'utf8').trim();
+const id = await loadedBooking(); // a booking ready for the Start PIN, made through the API
 const login = async (p, em, ws, wp) => {
   await p.goto(B + '/customer/'); await sleep(900);
   const r = await p.evaluate(em => ZAPI.auth('login', { em, pw: 'Demo1234' }), em);
@@ -21,7 +22,10 @@ ok(pin.length == 6, 'customer sees a 6-digit Start PIN');
 
 const D = await br.newPage({ viewport: { width: 1366, height: 900 } }); D.on('pageerror', e => errs.push('D ' + e.message));
 await login(D, 'driver2@zammove.test', 'driver', 'trip');
-const vz = s => D.locator(`.ztd:has-text("${id}") ${s}`).first();
+/* the pre-departure checks are in a pop-up on the driver's Active trip page: open it, then work inside it */
+await D.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1500);
+if (!(await D.locator('#vz-pi').isVisible())) { await D.locator('[data-a="vz-open"]').first().click(); await sleep(800); }
+const vz = s => D.locator(s).first();
 await vz('#vz-pi').fill(pin); await vz('[data-a="vz-ver"]:not([data-k="qr"])').click(); await sleep(1200);
 ok(await D.evaluate(id => S.bk.find(x => x.id == id).ver.pinOk, id), 'driver verified the Start PIN on screen');
 const plate = await D.evaluate(id => { const b = S.bk.find(x => x.id == id); return (S.vh.find(v => v.id == b.veh) || {}).plate; }, id);

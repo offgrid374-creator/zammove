@@ -4,7 +4,7 @@ import fs from 'fs';
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 fs.mkdirSync('ux', { recursive: true });
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } });
 const p = await ctx.newPage();
 const errs = [], slow = [];
@@ -21,8 +21,10 @@ await p.evaluate(me => { S.me = me; S.ws = 'customer'; save(); }, r.me);
 await p.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(600);
 const res = [];
 /* time from click until a toast/err text appears or the url/view changes */
+const msgs = () => p.evaluate(() => [...document.querySelectorAll('.toast, #toast, [role=status], .err, .p-err')].map(e => e.innerText.trim()).filter(Boolean).join(' | '));
 const react = async (label, click) => {
   const before = await p.evaluate(() => [view, document.body.innerText.length]);
+  const old = await msgs(); // a message still showing from an earlier action does not count
   const t = Date.now();
   await click();
   let what = 'nothing visible';
@@ -31,7 +33,7 @@ const react = async (label, click) => {
       const t = [...document.querySelectorAll('.toast, #toast, [role=status], .err, .p-err')].map(e => e.innerText.trim()).filter(Boolean).join(' | ');
       return { t, v: view };
     });
-    if (s.t) { what = s.t.slice(0, 140); break; }
+    if (s.t && s.t != old) { what = s.t.slice(0, 140); break; }
     if (s.v != before[0]) { what = 'moved to ' + s.v; break; }
     await sleep(50);
   }
@@ -72,4 +74,11 @@ console.table(res);
 console.log('created:', JSON.stringify(await p.evaluate(() => ZAPI.refresh().then(() => ({ bookings: S.bk.filter(b => b.cu == S.me.em).map(b => b.id + ' ' + b.st), rentals: S.rn.filter(r => r.cu == S.me.em).map(r => r.id + ' ' + r.st) })))));
 console.log('slow API calls:', slow.length ? '\n  ' + slow.join('\n  ') : 'none');
 console.log('page errors:', errs.length ? errs.join(' | ') : 'none');
-await br.close();
+/* pass/fail: every submit reacts on screen within 3 s, both records exist, no page errors */
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+for (const x of res) ok(x.response != 'nothing visible' && x.ms < 3000, `${x.label}: the page reacts in ${x.ms} ms (${x.response})`);
+const made = await p.evaluate(() => ZAPI.refresh().then(() => ({ b: S.bk.filter(b => b.cu == S.me.em).length, r: S.rn.filter(r => r.cu == S.me.em).length })));
+ok(made.b >= 1 && made.r >= 1, `the booking and the rental request were created (${made.b} booking, ${made.r} rental)`);
+ok(!errs.length, 'no page errors ' + errs.join(' | '));
+await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+process.exit(fails ? 1 : 0);

@@ -3,7 +3,7 @@ import fs from 'fs';
 fs.mkdirSync('ar', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const mk = async () => { const c = await br.newContext({ viewport: { width: 1366, height: 900 } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
 const login = async (p, em, ws, wp) => { await p.goto(B + '/customer/'); await sleep(900); const r = await p.evaluate(em => ZAPI.auth('login', { em, pw: 'Demo1234' }), em); await p.evaluate(([me, ws, wp]) => { S.me = me; S.ws = ws; S.wp = S.wp || {}; if (wp) S.wp[ws] = wp; save(); }, [r.me, ws, wp]); await p.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1200); };
@@ -12,6 +12,7 @@ const day = d => new Date(Date.now() + d * 864e5 + 8 * 36e5).toISOString().slice
 const png = async p => 'x';
 
 const O = await mk(); await login(O, 'owner1@zammove.test', 'owner', 'rent');
+await O.click('#fx-tab-owner-veh'); await sleep(600); // the rate and area settings are under Vehicles for rent
 const first = O.locator('.card:has([data-a="fx-vr"])').first();
 ok(await first.locator('.fx-ar').count() >= 4, 'each vehicle card lists the approved areas: ' + (await first.locator('.fx-ar').count()) + ' checkboxes');
 ok((await first.locator('.fx-ar:checked').count()) == (await first.locator('.fx-ar').count()), 'by default every area is ticked (offered everywhere)');

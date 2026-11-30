@@ -4,7 +4,7 @@ fs.mkdirSync('pay', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 30; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const login = async (p, em, ws, wp) => {
   await p.goto(B + '/customer/'); await sleep(900);
@@ -28,7 +28,7 @@ await C.evaluate(() => ZAPI.refresh()); await C.evaluate(() => { location.hash =
 const due = await C.evaluate(id => ZPAY.due(S.bk.find(x => x.id == id), 'down'), b.id);
 const opts = await C.$$eval(`[data-a="zb-pm"][data-id="${b.id}"]`, l => l.map(x => x.textContent));
 ok(opts.join('|') == 'Cash|GCash|Cash + GCash', 'customer sees the three choices: ' + opts.join(', '));
-ok(/Hand ₱[\d,.]+ in cash to/.test(await C.innerText('.zb-cash')), 'Cash (default): instructions to hand the cash to the driver');
+ok(/Cash you will hand .+ due/.test(await C.innerText(`label[for="cg${b.id}"]`)) && +(await C.inputValue('#cg' + b.id)) == due, 'Cash (default): the amount to hand the driver, filled in');
 await C.click(`[data-a="zb-pm"][data-id="${b.id}"][data-m="gcash"]`); await sleep(500);
 ok((await C.getAttribute('#pg' + b.id, 'readonly')) !== null && +(await C.inputValue('#pg' + b.id)) == due, 'GCash: the full amount, with a reference field');
 await C.click(`[data-a="zb-pm"][data-id="${b.id}"][data-m="both"]`); await sleep(500);
@@ -39,15 +39,16 @@ ok(split.includes(rest.toLocaleString('en-PH', { minimumFractionDigits: 2 })), '
 await C.locator('.zb-pay').first().scrollIntoViewIfNeeded();
 await C.screenshot({ path: 'pay/1-both.png', animations: 'disabled', timeout: 8000 }).catch(() => {});
 await C.fill('#pr' + b.id, '7012398765432');
-await C.click(`[data-a="pay"][data-id="${b.id}"]`); await sleep(1200);
-const proof = await C.evaluate(id => S.pay.find(p => p.bid == id && p.status == 'Submitted'), b.id);
-ok(proof && proof.amount == 500 && proof.method == 'GCash', 'the GCash part was submitted (₱500)');
+/* the customer tells the driver how they pay (a declaration); the driver records the money */
+await C.click(`[data-a="zb-decl"][data-id="${b.id}"]`); await sleep(1200);
+const decl = await C.evaluate(id => ZAPI.refresh().then(() => (S.bk.find(x => x.id == id).decl || {}).down), b.id);
+ok(decl && decl.g == 500 && Math.abs(decl.c - rest) < 0.01, 'the customer declared GCash ₱500 + the rest in cash: ' + JSON.stringify(decl && { g: decl.g, c: decl.c }));
 await C.evaluate(() => render()); await sleep(500);
-ok(/Hand the other .+ in cash to/.test(await C.innerText('#app')), 'after submitting, the customer is reminded of the cash part');
+ok(/You told .+:[\s\S]*Cash part/.test(await C.innerText('#app')), 'after declaring, the customer sees what they told the driver, with the cash part');
 await C.screenshot({ path: 'pay/2-waiting.png', animations: 'disabled', timeout: 8000 }).catch(() => {});
 
 /* the driver records both parts: the GCash part with its reference, the rest in cash */
-const r = await act(D, 'driverPay', { id: b.id, kind: 'down', g: 500, ref: '7012398765432', c: rest, rcv: Math.ceil(rest / 100) * 100 });
+const r = await act(D, 'driverPay', { id: b.id, kind: 'down', g: 500, ref: '7012398765432', c: rest, rcv: rest }); // the same amounts the customer declared
 ok(r.ok, 'driver recorded GCash ₱500 + cash ₱' + rest + ' ' + (r.err || ''));
 await C.evaluate(() => ZAPI.refresh()); await sleep(300);
 ok(await C.evaluate(id => S.bk.find(x => x.id == id).st, b.id) == 'Down Payment Confirmed', 'the down payment is complete');

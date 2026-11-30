@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 const B='http://localhost:3100', sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
-const br=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+const br=await chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 const errs=[];
 const plan=[['customer@zammove.test','Demo1234','customer',['home','book','bookings','rent','track','settings','reports']],['owner1@zammove.test','Demo1234','owner',['dash','veh','drv']],['driver1@zammove.test','Demo1234','driver',['dash','req','veh']],['admin@zammove.test','TestPass1','cashier',['queue','pv','led','sum']]];
 for (const vw of [1366, 390]) {

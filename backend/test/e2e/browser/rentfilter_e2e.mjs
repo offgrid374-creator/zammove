@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 const B='http://localhost:3100', sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
-const br=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+const br=await chromium.launch({executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 const errs=[];
 const mk=async w=>{const p=await br.newPage({viewport:{width:w,height:900}}); p.on('pageerror',e=>errs.push(e.message)); await p.goto(B+'/customer/'); await sleep(800); return p;};
 const login=async(p,em,ws)=>{const r=await p.evaluate(em=>ZAPI.auth('login',{em,pw:'Demo1234'}),em); await p.evaluate(([me,ws])=>{S.me=me;S.ws=ws;save();},[r.me,ws]); await p.evaluate(()=>ZAPI.refresh());};

@@ -1,5 +1,8 @@
 import { chromium } from 'playwright-core';
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+import { as, photo } from './_api.mjs';
+/* an application with document photos for the admin to open (the demo customer applies to be an owner) */
+await (await as('customer@zammove.test'))('apply', { roles: ['owner'], phone: '09171234567', address: 'Tetuan, Zamboanga City', docs: { owner: [photo(), photo()] } });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
 const p = await (await br.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
 const errs=[]; p.on('pageerror', e => errs.push(e.message));

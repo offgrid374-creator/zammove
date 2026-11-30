@@ -1,10 +1,11 @@
 import { chromium } from 'playwright-core';
+import { slot } from './_api.mjs';
 import fs from 'fs';
 fs.mkdirSync('ho', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const TET = { latitude: 6.9194, longitude: 122.084, accuracy: 20 };
 const mk = async w => {
@@ -27,16 +28,6 @@ const ownerPage = p => go(p, () => ZAPI.refresh().then(() => { S.ws = 'owner'; S
 const IMG = 'data:image/png;base64,iVBORw0KGgo=';
 
 /* a pickup 1.5–11 hours from now inside 6 AM – 8 PM (Manila) */
-const slot = () => {
-  const now = Date.now();
-  for (let d = 0; d < 2; d++)
-    for (let m = 6 * 60; m <= 20 * 60; m += 30) {
-      const day = new Date(now + 8 * 36e5 + d * 864e5).toISOString().slice(0, 10),
-        hh = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'),
-        t = new Date(`${day}T${hh}:00+08:00`).getTime();
-      if (t > now + 1.5 * 36e5 && t < now + 11.9 * 36e5) return { day, hh, next: new Date(t + 864e5 + 8 * 36e5).toISOString().slice(0, 10) };
-    }
-};
 const { day, hh, next } = slot();
 
 const O = await mk(1366);

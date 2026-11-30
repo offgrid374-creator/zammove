@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const p = await (await br.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 const day = d => new Date(Date.now() + d * 864e5 + 8 * 36e5).toISOString().slice(0, 10);

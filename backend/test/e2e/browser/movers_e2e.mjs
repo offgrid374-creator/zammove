@@ -3,7 +3,7 @@ import fs from 'fs';
 fs.mkdirSync('mv', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const mk = async (w = 1366, h = 900) => { const c = await br.newContext({ viewport: { width: w, height: h } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
 const login = async (p, em, ws, wp) => { await p.goto(B + '/customer/'); await sleep(900); const r = await p.evaluate(em => ZAPI.auth('login', { em, pw: 'Demo1234' }), em); await p.evaluate(([me, ws, wp]) => { S.me = me; S.ws = ws; S.wp = S.wp || {}; if (wp) S.wp[ws] = wp; save(); }, [r.me, ws, wp]); await p.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1000); };

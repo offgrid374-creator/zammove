@@ -4,7 +4,7 @@ fs.mkdirSync('rep', { recursive: true });
 const B = 'http://localhost:3100', sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 40; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(400); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const br = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const br = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const errs = [];
 const login = async (p, em, ws, wp) => {
   await p.goto(B + '/customer/'); await sleep(900);
@@ -44,7 +44,10 @@ ok(/./.test(await C.innerText('#zr-err')) && (await C.locator('.zr').count()) ==
 await C.selectOption('#zr-cat', 'Delay'); await C.fill('#zr-d', 'The driver has not moved for 40 minutes and does not answer calls.');
 await shot(C, '3-customer-form');
 await C.click('[data-a="zr-send"]'); await sleep(1300);
-ok((await C.locator('#zr').count()) == 0, 'customer: the pop-up closes after sending');
+/* the report is a draft first: the customer checks it, then confirms (nothing is sent before that) */
+ok(/Check your report before sending/.test(await C.innerText('#zr')), 'customer: a review step shows the report before it is sent');
+await C.click('[data-a="zr-ok"]'); await sleep(1300);
+ok((await C.locator('#zr').count()) == 0, 'customer: the pop-up closes after confirming');
 const incs = await C.evaluate(id => ZAPI.refresh().then(() => (S.inc || S.incidents || []).filter(x => x.bid == id)), id);
 ok(incs.length == 1 && incs[0].cat == 'Delay', 'customer: the report was filed (' + incs.length + ')');
 /* Esc and background click */
