@@ -41,7 +41,10 @@
       bc.className = 'zph-bc';
       bc.setAttribute('aria-label', 'Breadcrumb');
       bc.innerHTML = `<a href="#" data-zph="${w}">${WS[w] || 'Home'}</a><i aria-hidden="true">/</i><span aria-current="page">${(h.textContent || '').trim().replace(/</g, '&lt;')}</span>`;
-      (h.closest('header') || h).insertAdjacentElement('beforebegin', bc);
+      /* above the whole block that holds the title (not inside a title row, where it would sit beside the title) */
+      let top = h;
+      while (top.parentElement && top.parentElement !== app) top = top.parentElement;
+      top.insertAdjacentElement('beforebegin', bc);
     }
     if (purpose && !(h.nextElementSibling && /^(P|SPAN)$/.test(h.nextElementSibling.tagName))) {
       const p = document.createElement('p');

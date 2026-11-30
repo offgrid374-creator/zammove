@@ -136,6 +136,33 @@
 <div class="wsf"><div><label for="fx-gcn">GCash mobile number</label><input id="fx-gcn" inputmode="numeric" maxlength="13" value="${esc(g.no || '')}" placeholder="09XX XXX XXXX"></div><div><label for="fx-gcm">Name on the GCash account</label><input id="fx-gcm" maxlength="60" value="${esc(g.name || '')}" placeholder="As it appears in GCash"></div></div><div class="wsa"><button class="btn sm" data-a="fx-gc">Save GCash number</button></div></div>`;
   };
   const refundsOf = r => (S.pay || []).filter(p => p.bid == r.id && ['deposit_refund', 'refund'].includes(p.kind) && p.from);
+  /* a rental stays under "Current" until nothing is left to do: not closed, or a refund still to send or confirm,
+     or a deposit claim still open. Everything else is History. */
+  const CLOSED = ['Completed', 'Cancelled', 'Rejected'];
+  const openR = r =>
+    !CLOSED.includes(r.st) || refundsOf(r).some(x => ['Due', 'Sent', 'Disputed'].includes(x.status)) || !!(r.claim && !['Accepted', 'Decided'].includes(r.claim.st));
+  /* tabs on the rental pages; the chosen tab is kept for this browser tab */
+  const TABS = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('fx-tabs') || '{}');
+    } catch (e) {
+      return {};
+    }
+  })();
+  const setTab = (g, v) => {
+    TABS[g] = v;
+    try {
+      sessionStorage.setItem('fx-tabs', JSON.stringify(TABS));
+    } catch (e) {}
+  };
+  const tabsH = (g, label, cur, items) =>
+    `<div class="fx-tabs" role="tablist" aria-label="${label}">${items
+      .map(
+        ([k, l, n, act]) =>
+          `<button type="button" role="tab" class="fx-tab${k == cur ? ' on' : ''}" id="fx-tab-${g}-${k}" aria-controls="fx-pan-${g}" aria-selected="${k == cur}" tabindex="${k == cur ? 0 : -1}" data-a="fx-tab" data-g="${g}" data-v="${k}">${l}${n != null ? ` <span class="fx-tn">${n}</span>` : ''}${act ? ` <i class="fx-dot" role="img" aria-label="${act} need${act == 1 ? 's' : ''} your action"></i>` : ''}</button>`
+      )
+      .join('')}</div>`;
+  const panel = (g, cur, html) => `<div class="fx-pan" id="fx-pan-${g}" role="tabpanel" aria-labelledby="fx-tab-${g}-${cur}">${html}</div>`;
   /* owner: send the deposit back and record it */
   const ownerRefund = r => refundsOf(r).map(x => ownerRefund1(r, x)).join('');
   const ownerRefund1 = (r, x) => {
@@ -417,14 +444,10 @@ ${d ? `<button class="btn ${FX.u == u.id ? '' : 'o'} sm" data-a="fx-unit" data-i
 <div class="vz-g"><b>Before you rent</b><ul style="margin:6px 0 0;padding-left:20px;color:var(--tx2);font-size:14px;line-height:1.6"><li>The owner reviews and approves your request. You can cancel while it is Pending or Approved.</li><li>Once approved, you and the owner sign a rental contract: in ZamMove, or on the printed copy at pickup. You can read it here at any time.</li><li>While you drive, you share your phone’s location from My rentals so the owner can see the vehicle. Tracking stops when the vehicle is returned.</li><li>You pay only after the owner approves: the full ${peso(tot + dep)} (rental + ${peso(dep)} refundable deposit) before pickup, to the owner’s GCash or in cash. The owner confirms it, keeps the deposit and refunds it when the rental is completed.</li><li>At pickup and return the owner takes 6 photos (front, back, both sides, odometer, fuel gauge). Check and confirm them in My rentals: they protect you if there is a damage claim.</li><li>The deposit is refunded when the rental is completed, minus any damage claim you accept or ZamMove approves (the owner has ${CLAIM_DAYS()} days after the return to claim).</li><li>Your license must be valid until the return date. Bring it and the ID you upload.</li><li>Pickup and return are within Zamboanga City only. Check the plate, color and condition at pickup.</li></ul></div>
 <div class="err" id="fx-er">${esc(FX.err)}</div><button class="btn" data-a="fx-req">Submit rental request</button></div>`;
   };
-  const myRentals = () => {
-    const mine = (S.rn || [])
-      .filter(r => r.cu == (S.me || {}).em)
-      .slice()
-      .reverse();
+  const myRentals = (mine, title = 'My rentals', empty = 'No rentals yet.') => {
     const paid = r => ZPAY.sum(r.id),
       pend = r => ZPAY.pending(r.id);
-    return `<div class="card"><h2 style="font-size:20px">My rentals</h2>${
+    return `<div class="card"><h2 style="font-size:20px">${title}</h2>${
       mine.length
         ? mine
             .map(r => {
@@ -444,13 +467,27 @@ ${r.st == 'Pending' ? `<div class="fx-wait" role="status"><span class="fx-spin" 
 ${rejectedPays(r)}${changeBox(r)}${cancelBox(r)}${closedWhy(r)}${r.st == 'Completed' && !r.settle ? '<div class="ok">Completed. Deposit refunded (simulated).</div>' : ''}${msg['e' + r.id] ? `<div class="err">${esc(msg['e' + r.id])}</div>` : ''}</div>`;
             })
             .join('')
-        : '<div class="empty">No rentals yet.</div>'
+        : `<div class="empty">${empty}</div>`
     }</div>`;
   };
   rent = function () {
-    return `<h1>Rent a vehicle</h1><p class="mu">Drive it yourself, or with a driver where the owner offers one. From verified ZamMove owners. Pickup and return in Zamboanga City or another approved rental area. Each vehicle has its own refundable deposit (from ${peso(DEP)}).</p>
-<div class="fx-col">${datesCard()}${modelsCard()}${modelCard()}${requestCard()}${myRentals()}</div>`;
+    /* three tabs: the request form, the rentals still going on, and past rentals. A renter with any rental
+       going on (a request too) lands on My rentals. */
+    const mine = (S.rn || []).filter(r => r.cu == (S.me || {}).em).slice().reverse(),
+      cur = mine.filter(openR),
+      past = mine.filter(r => !openR(r)),
+      /* what waits for the renter: sign and pay an approved rental, retake the return photos, confirm a refund, answer a claim */
+      act = cur.filter(r => r.st == 'Approved' || (r.st == 'Active' && r.rq && r.rq.redo) || refundsOf(r).some(x => x.status == 'Sent') || (r.claim && r.claim.st == 'Open')).length,
+      t = ['new', 'cur', 'past'].includes(TABS.renter) ? TABS.renter : cur.length ? 'cur' : 'new'; // any rental going on: open on it
+    const body =
+      t == 'cur'
+        ? myRentals(cur, 'My rentals', 'No rental going on. Rent a vehicle from the first tab.')
+        : t == 'past'
+          ? myRentals(past, 'Past rentals', 'Finished, cancelled and declined rentals appear here.')
+          : `<div class="fx-col">${datesCard()}${modelsCard()}${modelCard()}${requestCard()}</div>`;
+    return `<h1>Rent a vehicle</h1><p class="mu">Drive it yourself, or with a driver where the owner offers one. From verified ZamMove owners. Pickup and return in Zamboanga City or another approved rental area. Each vehicle has its own refundable deposit (from ${peso(DEP)}).</p>${tabsH('renter', 'Rentals', t, [['new', 'Rent a vehicle'], ['cur', 'My rentals', cur.length, act], ['past', 'History', past.length]])}${panel('renter', t, body)}`;
   };
+
 
   /* ---------------- owner / admin: rentals ---------------- */
   /* after the return: complete with the full deposit refunded, or claim part of it within the claim period */
@@ -521,10 +558,15 @@ ${r.ip || r.lp ? `<div class="wsa">${r.ip ? `<a href="#" data-a="fx-img" data-sr
         .filter(r => r.veh && mine.some(v => v.id == r.veh))
         .slice()
         .reverse(),
-      open = rs.filter(r => !['Completed', 'Cancelled', 'Rejected'].includes(r.st)),
-      done = rs.filter(r => ['Completed', 'Cancelled', 'Rejected'].includes(r.st));
+      open = rs.filter(openR),
+      done = rs.filter(r => !openR(r)),
+      /* what waits for the owner: a request to answer, a payment to confirm, a return to check, a refund to send */
+      act = open.filter(
+        r => r.st == 'Pending' || r.st == 'Returned' || (r.rq && r.st == 'Active') || refundsOf(r).some(x => x.status == 'Due') || (S.pay || []).some(p => p.bid == r.id && p.status == 'Submitted' && p.to == em)
+      ).length,
+      t = ['cur', 'past', 'veh'].includes(TABS.owner) ? TABS.owner : 'cur';
     return `<h1>Rentals</h1><p class="mu">Offer your approved vehicles for self-drive rental. Customers see the model information, photo, color, year and rate, and request specific dates. You approve each request.</p>${msgBox()}${(S.me || {}).rentPaused || (user((S.me || {}).em) || {}).rentPaused ? '<div class="err" style="margin-top:10px"><b>Your vehicles are hidden from renters.</b> You have owed ZamMove rental commission for over 14 days. Remit it under Earnings → Remit to ZamMove and they are listed again.</div>' : ''}${gcashCard()}
-<h2 style="font-size:20px;margin-top:16px">Your vehicles</h2>${
+${tabsH('owner', 'Rentals', t, [['cur', 'Current', open.length, act], ['past', 'History', done.length], ['veh', 'Vehicles for rent', ok.length]])}${panel('owner', t, t == 'veh' ? `<p class="mu" style="margin:4px 0 0">Rate, deposit, driver and the areas where renters can pick each vehicle up.</p>${
       ok.length
         ? ok
             .map(v => {
@@ -539,8 +581,7 @@ ${r.ip || r.lp ? `<div class="wsa">${r.ip ? `<a href="#" data-a="fx-img" data-sr
             })
             .join('')
         : '<div class="card empty" style="margin-top:12px">No approved vehicles yet. Register one under Vehicles; once an admin approves it you can offer it here.</div>'
-    }
-<h2 style="font-size:20px;margin-top:20px">Requests</h2>${reqList(open)}${done.length ? `<details style="margin-top:12px"><summary class="mu" style="cursor:pointer">History (${done.length})</summary>${reqList(done)}</details>` : ''}`;
+    }` : t == 'past' ? (done.length ? reqList(done) : '<div class="card empty" style="margin-top:12px">Finished, cancelled and declined rentals appear here.</div>') : open.length ? reqList(open) : '<div class="card empty" style="margin-top:12px">No rental requests or rentals going on. Renters see your vehicles once you offer them under Vehicles for rent.</div>')}`;
   };
   const adminRent = () => {
     const rs = (S.rn || [])
@@ -549,6 +590,39 @@ ${r.ip || r.lp ? `<div class="wsa">${r.ip ? `<a href="#" data-a="fx-img" data-sr
       .reverse();
     return `<h1>Rentals</h1><p class="mu">Every self-drive rental. Owners normally handle their own requests; administrators can step in.</p>${msgBox()}${reqList(rs.filter(r => !['Completed', 'Cancelled', 'Rejected'].includes(r.st)))}<details style="margin-top:12px"><summary class="mu" style="cursor:pointer">Closed rentals</summary>${reqList(rs.filter(r => ['Completed', 'Cancelled', 'Rejected'].includes(r.st)))}</details>`;
   };
+  document.addEventListener(
+    'click',
+    e => {
+      const t = e.target.closest && e.target.closest('[data-a="fx-tab"]');
+      if (t) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTab(t.dataset.g, t.dataset.v);
+        render();
+        const n = document.getElementById('fx-tab-' + t.dataset.g + '-' + t.dataset.v);
+        if (n) n.focus();
+        return;
+      }
+      const o = e.target.closest && e.target.closest('[data-a="nav"][data-v="rent"]');
+      if (o && /My rentals/.test(o.textContent)) setTab('renter', 'cur'); // "Open My rentals" buttons
+      if (e.target.closest && e.target.closest('[data-zg-next="rent"]')) setTab('renter', 'cur'); // the Next step banner: the rental that needs action
+    },
+    true
+  );
+  document.addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.fx-tab');
+    if (!t || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const L = [...t.parentElement.querySelectorAll('.fx-tab')],
+      n = L[(L.indexOf(t) + (e.key == 'ArrowRight' ? 1 : -1) + L.length) % L.length];
+    e.preventDefault();
+    n.click();
+  });
+  {
+    const c = document.createElement('style');
+    c.textContent =
+      '.fx-tabs{display:flex;gap:4px;margin:14px 0 4px;border-bottom:1px solid var(--bd);overflow-x:auto}.fx-tab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:var(--tx2,#334155);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}.fx-tab:hover{color:var(--tx)}.fx-tab.on{color:var(--ac,#0f766e);border-bottom-color:var(--ac,#0f766e)}.fx-tab:focus-visible{outline:3px solid var(--ac,#0f766e);outline-offset:-3px}.fx-tn{min-width:22px;padding:1px 7px;border-radius:999px;background:var(--s2,#eef0ee);color:var(--tx2,#334155);font-size:12px;text-align:center}.fx-tab.on .fx-tn{background:var(--ac,#0f766e);color:#fff}.fx-dot{width:8px;height:8px;border-radius:50%;background:#b91c1c}.fx-pan{margin-top:8px}';
+    document.head.appendChild(c);
+  }
   if (window.ZW && ZW.NAV && ZW.PG) {
     ZW.NAV.owner.splice(2, 0, ['rent', 'Rentals', 'doc']);
     ZW.PG.owner.rent = ownerRent;
@@ -747,6 +821,7 @@ ${live && u.ph ? `<div class="vz-g" style="margin-top:12px">${row('Phone', `<spa
         }
         await sentBtn(t);
         Object.assign(FX, { m: '', u: '', err: '' });
+        setTab('renter', 'cur'); // the new request is under My rentals
         toast('Request sent. Wait for the owner to approve it before paying.');
         render();
         const w = document.querySelector('.fx-wait');

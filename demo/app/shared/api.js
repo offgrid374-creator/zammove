@@ -49,7 +49,7 @@ const ZAPI = (() => {
   };
   /* actions that create a record or move money carry a key made from what is sent, so the server can recognise
      the same request sent twice (a double tap, a retry) and answer it once */
-  const IDEMP = ['createBooking', 'createRental', 'createIncident', 'submitProof', 'payCancelFee', 'driverPay', 'rentalPay', 'ownerRemitSend', 'ownerHelper', 'ownerPayDriver'];
+  const IDEMP = ['createBooking', 'createRental', 'submitProof', 'payCancelFee', 'driverPay', 'rentalPay', 'ownerRemitSend', 'ownerHelper', 'ownerPayDriver'];
   const keyOf = (name, payload) => {
     const t = name + JSON.stringify(payload);
     let h1 = 5381, h2 = 52711;

@@ -327,3 +327,21 @@
   .ztd .ztd-map { padding: 10px; }
   .ztd .ztd-map .zmap { height: 320px !important; }
 }
+
+/* two or more active trips: tabs at the top, one trip shown at a time (20-driver-trip.js tripTabs) */
+.ztd[hidden] { display: none !important; }
+.ztd-h { margin: 0 0 10px; }
+.ztd-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.ztd-tab { display: grid; gap: 4px; text-align: left; padding: 12px 14px; min-height: 44px; border: 1.5px solid var(--bd2, #cbd5e1); border-radius: 12px; background: var(--s, #fff); color: var(--tx); font: inherit; cursor: pointer; }
+.ztd-tab:hover { border-color: var(--ac, #0f766e); }
+.ztd-tab.on { border-color: var(--ac, #0f766e); box-shadow: inset 0 0 0 1.5px var(--ac, #0f766e); background: var(--acs, #e8f4f2); }
+.ztd-tab:focus-visible { outline: 3px solid var(--ac, #0f766e); outline-offset: 2px; }
+.ztd-tid { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ztd-tid em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px; background: var(--ac, #0f766e); color: #fff; }
+.ztd-dot { width: 9px; height: 9px; border-radius: 50%; background: #b91c1c; margin-left: auto; }
+.ztd-tsub { font-size: 14px; color: var(--tx2, #334155); }
+.ztd-tst { font-size: 13px; color: var(--mu); }
+@media (max-width: 720px) {
+  .ztd-tabs { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .ztd-tab { flex: 0 0 78%; scroll-snap-align: start; }
+}
