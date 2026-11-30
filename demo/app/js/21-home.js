@@ -272,7 +272,8 @@
   };
   const layoutSettings = () => {
     const app = $('#app');
-    if (!app || app.querySelector('.zh-modes')) return;
+    /* the mode panel belongs on the main Profile page only, not on its sub-pages (Notifications, ...), which have a back link */
+    if (!app || app.querySelector('.zh-modes') || app.querySelector('.zback')) return;
     const h1 = app.querySelector('h1');
     if (h1) h1.insertAdjacentHTML('afterend', modePanel());
     else app.insertAdjacentHTML('afterbegin', modePanel());

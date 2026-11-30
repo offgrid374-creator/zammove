@@ -69,6 +69,8 @@ const copyDir = (from, to) => {
   }
 };
 for (const d of ['css', 'js', 'vendor']) copyDir(path.join(FE, d), path.join(OUT, 'app', d));
+/* the files shared with the Admin Panel (charts, confirm dialog, reports); api.js is replaced by the engine below */
+copyDir(path.join(FE, '..', 'shared'), path.join(OUT, 'app', 'shared'));
 fs.copyFileSync(path.join(OUT, 'src', 'demo-api.js'), path.join(OUT, 'demo-api.js'));
 fs.copyFileSync(path.join(OUT, 'src', 'demo-panel.js'), path.join(OUT, 'demo-panel.js'));
 
@@ -86,6 +88,8 @@ swap(
   '<!-- front-end demo: the real business rules run in the browser (engine.js) instead of on a server -->\n    <script src="seed.js"></script>\n    <script src="engine.js"></script>\n    <script src="demo-api.js"></script>'
 );
 swap('<title>ZamMove – Customer &amp; Self-Drive Rental</title>', '<title>ZamMove – Demo (no server)</title>');
+/* the other shared files (charts, confirm dialog, reports) are copied to app/shared */
+html = html.split('"../shared/').join('"app/shared/');
 html = html.replace(/(\s*)<\/body>/, '$1  <script src="demo-panel.js"></script>$1</body>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 

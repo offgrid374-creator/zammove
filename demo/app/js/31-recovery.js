@@ -156,8 +156,8 @@
   /* admins: moving a driver who works for another owner needs a confirmation */
   const _act = ZAPI.act;
   ZAPI.act = (n, p) =>
-    _act(n, p).then(r => {
-      if (n == 'adminAssignVehicle' && !r.ok && /works for another vehicle owner/.test(r.err || '') && !(p && p.move) && confirm(r.err.replace(/ Tick.*$/, '') + '\n\nMove the driver to this vehicle’s owner?')) return _act(n, { ...p, move: true });
+    _act(n, p).then(async r => {
+      if (n == 'adminAssignVehicle' && !r.ok && /works for another vehicle owner/.test(r.err || '') && !(p && p.move) && (await ZCONFIRM(r.err.replace(/ Tick.*$/, '') + '\n\nMove the driver to this vehicle’s owner?', { title: 'Move the driver', ok: 'Move driver', cancel: 'Leave as is', danger: false }))) return _act(n, { ...p, move: true });
       return r;
     });
 

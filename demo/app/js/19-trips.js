@@ -94,10 +94,20 @@
      GCash uses the same ids and action as the old form (the old "pay" handler runs); cash is handed to the
      driver, who records it and sends a receipt with the change. */
   const PM = [['cash', 'Cash'], ['gcash', 'GCash'], ['both', 'Cash + GCash']];
+  /* how the customer expects to pay, chosen on the booking form; the driver sees it and it is confirmed at pickup */
+  let bkPm = 'cash';
+  const bookPm = () => `<div class="zb-bpm"><p class="zb-pmq">How do you plan to pay? <span class="mu" style="font-weight:400">You confirm it at pickup.</span></p><div class="zb-pm" role="radiogroup" aria-label="Preferred payment">${PM.map(([v, l]) => `<button type="button" role="radio" aria-checked="${bkPm == v}" class="${bkPm == v ? 'on' : ''}" data-a="zb-bpm" data-m="${v}">${l}</button>`).join('')}</div></div>`;
+  const _actPm = ZAPI.act;
+  ZAPI.act = async function (n, p) {
+    if (n == 'createBooking' && p && !p.pm) p = { ...p, pm: bkPm };
+    const r = await _actPm.call(this, n, p);
+    if (n == 'createBooking' && r && r.ok) bkPm = 'cash';
+    return r;
+  };
   const payBox = (b, k) => {
     const left = ZPAY.r2(ZPAY.due(b, k) - paid(b, k)),
       err = msg['b' + b.id] || '',
-      m = msg['pm' + b.id] || 'cash',
+      m = msg['pm' + b.id] || b.pmPref || 'cash',
       dn = first(drvU(b) && drvU(b).name) || 'the driver',
       half = ZPAY.r2(Math.round(left / 2));
     const pick = `<div class="zb-pm" role="radiogroup" aria-label="How will you pay?">${PM.map(
@@ -305,10 +315,16 @@
 
   /* driver row on the card */
   /* who handles the cargo: the helpers the driver named (registered by the vehicle owner) */
+  /* who comes to move the cargo: name, age, photo and experience of each mover the driver named */
+  const moversBox = b => {
+    const H = b.helpers || [];
+    const li = x => `<li class="zb-mv"><span class="zb-av">${x.photo ? `<img src="${esc(x.photo)}" alt="">` : esc(initials(x.name))}</span><span><b>${esc(x.name)}</b><small>${[x.age ? x.age + ' years old' : '', x.kind == 'Driver' ? 'Driver' : x.exp ? x.exp + ' year' + (x.exp > 1 ? 's' : '') + ' of experience' : ''].filter(Boolean).join(' · ')}</small></span></li>`;
+    if (H.length) return `<div class="zb-note zb-help"><b>${H.length > 1 ? 'Your movers' : 'Your mover'}</b><ul class="zb-mvs">${H.map(li).join('')}</ul></div>`;
+    return +b.mv > 0 && !['Completed', 'Cancelled', 'Rejected'].includes(b.st) ? `<p class="zb-note zb-help">Your ${b.mv} mover${b.mv > 1 ? 's are' : ' is'} named by the driver before departure.</p>` : '';
+  };
   const drvRow = b => {
-    const row = drvRow0(b),
-      H = (b.helpers || []).map(x => esc(x.name));
-    return row && H.length ? row + `<p class="zb-note zb-help">Helpers: <b>${H.join(', ')}</b></p>` : row && +b.mv > 0 && !['Completed', 'Cancelled', 'Rejected'].includes(b.st) ? row + `<p class="zb-note zb-help">Your ${b.mv} helper${b.mv > 1 ? 's are' : ' is'} named by the driver before departure.</p>` : row;
+    const row = drvRow0(b);
+    return row ? row + moversBox(b) : row;
   };
   const drvRow0 = b => {
     const u = drvU(b);
@@ -455,6 +471,10 @@
     return `<p class="zt-load">${parts.join(' · ')}</p>`;
   };
   const drvCardT = b => {
+    const c = drvCardT0(b);
+    return c ? c + moversBox(b) : c;
+  };
+  const drvCardT0 = b => {
     const u = drvU(b);
     if (!u) return '';
     const v = vehOf(b),
@@ -565,6 +585,7 @@
       if (lab) {
         lab.classList.add('zk-ok');
         sb.insertAdjacentElement('beforebegin', lab);
+        if (!document.querySelector('.zb-bpm')) lab.insertAdjacentHTML('beforebegin', bookPm());
       }
       sb.insertAdjacentHTML('afterend', '<p class="zk-fine">Free to cancel until the driver heads to your pickup.</p>');
     }
@@ -580,6 +601,17 @@
       const t = e.target.closest('[data-a]');
       if (!t || !S.me) return;
       const a = t.dataset.a;
+      if (a == 'zb-bpm') {
+        e.preventDefault();
+        e.stopPropagation();
+        bkPm = t.dataset.m;
+        document.querySelectorAll('[data-a="zb-bpm"]').forEach(x => {
+          const on = x.dataset.m == bkPm;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-checked', on);
+        });
+        return;
+      }
       if (a == 'zb-pm') {
         e.preventDefault();
         e.stopPropagation();

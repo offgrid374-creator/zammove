@@ -17,7 +17,7 @@ html[data-mode='light'] {
   --bd2: theme('colors.slate.300');
   --tx: theme('colors.slate.900');
   --tx2: theme('colors.slate.600');
-  --mu: theme('colors.slate.500');
+  --mu: #566274; /* slate-500 gave 4.4:1 on the page background; this gives 5.6:1 */
   --ph: theme('colors.slate.400');
   --ac: theme('colors.harbor.700');
   --ac2: theme('colors.harbor.700');
@@ -65,18 +65,6 @@ html[data-mode='dark'] {
   /* the vinta stripe: a 3 px band of Zamboanga sail colours on top of the header */
   .vinta-stripe,
   html header {
-    background-image: linear-gradient(
-      90deg,
-      theme('colors.vinta.red') 0 16.6%,
-      theme('colors.vinta.orange') 16.6% 33.3%,
-      theme('colors.vinta.yellow') 33.3% 50%,
-      theme('colors.vinta.green') 50% 66.6%,
-      theme('colors.vinta.blue') 66.6% 83.3%,
-      theme('colors.vinta.violet') 83.3% 100%
-    );
-    background-repeat: no-repeat;
-    background-size: 100% 3px;
-    background-position: top;
   }
   .vinta-stripe {
     @apply tw-block tw-h-[3px] tw-w-16 tw-rounded-full;
@@ -318,17 +306,6 @@ html[data-mode='dark'] {
 @media (min-width: 721px) {
   html:not(.pubm) header {
     @apply tw-border-b tw-border-solid tw-border-slate-200/80 tw-bg-white/90 tw-backdrop-blur;
-    background-image: linear-gradient(
-      90deg,
-      theme('colors.vinta.red') 0 16.6%,
-      theme('colors.vinta.orange') 16.6% 33.3%,
-      theme('colors.vinta.yellow') 33.3% 50%,
-      theme('colors.vinta.green') 50% 66.6%,
-      theme('colors.vinta.blue') 66.6% 83.3%,
-      theme('colors.vinta.violet') 83.3% 100%
-    );
-    background-repeat: no-repeat;
-    background-size: 100% 3px;
     border-top: 0;
     border-left: 0;
     border-right: 0;

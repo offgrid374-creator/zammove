@@ -35,6 +35,13 @@
     const t = evAt(b, ['Awaiting Down Payment']);
     return t ? (Date.now() - new Date(t)) / 1000 : 0;
   };
+  /* "cash", "GCash", "cash and GCash": what the customer declared, else what was booked, else both */
+  const how = (b, k) => {
+    const d = (b.decl || {})[k],
+      m = d ? (d.g && d.c ? 'both' : d.g ? 'gcash' : 'cash') : b.pmPref;
+    return { cash: 'cash', gcash: 'GCash', both: 'cash and GCash' }[m] || 'GCash or cash';
+  };
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   const noShowCase = b => b.st == 'Awaiting Down Payment' && !sub(b, 'down') && !paid(b, 'down');
 
   /* pill + banner per status: [pill, tone, title, subtitle, navigate-to] */
@@ -53,7 +60,7 @@
         const w = waitSecs(b);
         if (w > 120)
           return ['Waiting at pickup', 'warn', `${cn} isn’t at the pickup yet?`, `You arrived at ${hm(evAt(b, ['Awaiting Down Payment']))} · waiting <span id="ztd-wait">${mmss(w)}</span> of ${NOSHOW_MIN}:00`, ''];
-        return ['Collect down payment', 'wait', `Collect the ${due('down')} down payment`, `${cn} pays half before loading · GCash or cash`, ''];
+        return ['Collect down payment', 'wait', `Collect the ${due('down')} down payment`, `${cn} pays half before loading · ${cap(how(b, 'down'))}`, ''];
       }
       case 'Down Payment Confirmed':
         return ['Loading', 'ok', 'Load the cargo', `Down payment received. Describe what you loaded, then tap <b>Cargo loaded</b>.`, ''];
@@ -69,7 +76,7 @@
         const s = sub(b, 'final');
         return s
           ? ['Check GCash payment', 'wait', `Check ${cn}’s GCash payment, then record it`, `${peso(s.amount)} · reference <b>${esc(s.ref)}</b>`, '']
-          : ['Collect balance', 'wait', `Collect the ${due('final')} balance`, 'GCash or cash. The trip completes when you record it.', ''];
+          : ['Collect balance', 'wait', `Collect the ${due('final')} balance`, `${cap(how(b, 'final'))}. The trip completes when you record it.`, ''];
       }
       case 'Interrupted':
         return ['Trip stopped', 'bad', 'The trip was stopped', esc((b.int || {}).why || 'An administrator decides the next step.'), ''];
@@ -133,14 +140,14 @@
   const custCard = b => {
     const c = custOf(b),
       ph = b.rph && ['In Transit', 'Arrived at Destination'].includes(b.st) ? '' : c.ph;
-    return `<section class="zt-card ztd-cust"><div class="ztd-ch"><div><h2>${esc(c.name || b.cu)}</h2>${c.ph ? `<b class="n">${esc(c.ph)}</b>` : ''}</div>${ph ? `<a class="zb-btn pri" href="tel:${esc(ph)}">Call customer</a>` : ''}</div><dl><div><dt>Pickup</dt><dd>${esc(b.pu)}</dd></div><div><dt>Drop-off</dt><dd><b>${esc(b.dr)}</b></dd></div><div><dt>Items</dt><dd>${esc(b.it || '—')}</dd></div><div><dt>Helpers</dt><dd>${b.mv ? b.mv + ' helper' + (b.mv > 1 ? 's' : '') + ' riding along' : 'None'}</dd></div>${b.rn ? `<div><dt>Receiver</dt><dd>${esc(b.rn)} · ${esc(b.rph || '')} <small>(has the Delivery PIN)</small></dd></div>` : ''}</dl>${b.si ? `<p class="ztd-note"><b>Customer note:</b> ${esc(b.si)}</p>` : ''}</section>`;
+    return `<section class="zt-card ztd-cust"><div class="ztd-ch"><div class="zp-who">${c.photo ? `<span class="zb-av"><img src="${esc(c.photo)}" alt=""></span>` : ''}<div><h2>${esc(c.name || b.cu)}</h2>${c.ph ? `<b class="n">${esc(c.ph)}</b>` : ''}</div></div>${ph ? `<a class="zb-btn pri" href="tel:${esc(ph)}">Call customer</a>` : ''}</div><dl><div><dt>Pickup</dt><dd>${esc(b.pu)}</dd></div><div><dt>Drop-off</dt><dd><b>${esc(b.dr)}</b></dd></div><div><dt>Items</dt><dd>${esc(b.it || '—')}</dd></div><div><dt>Helpers</dt><dd>${b.mv ? b.mv + ' helper' + (b.mv > 1 ? 's' : '') + ' riding along' : 'None'}</dd></div>${b.rn ? `<div><dt>Receiver</dt><dd>${esc(b.rn)} · ${esc(b.rph || '')} <small>(has the Delivery PIN)</small></dd></div>` : ''}</dl>${b.si ? `<p class="ztd-note"><b>Customer note:</b> ${esc(b.si)}</p>` : ''}</section>`;
   };
   const collectCard = b => {
     const downLeft = ZPAY.r2(ZPAY.due(b, 'down') - paid(b, 'down')),
       k = downLeft > 0 ? 'down' : 'final',
       amt = ZPAY.r2(ZPAY.due(b, k) - paid(b, k));
     if (amt <= 0) return '';
-    return `<section class="zt-card ztd-col"><span>${k == 'down' ? 'Collect before loading' : 'Collect after delivery'}</span><b class="n">${peso(amt)}</b><p>${k == 'down' ? 'Half of the fare, by GCash or cash. Loading starts after you record it.' : 'GCash or cash. Ask for the customer’s Delivery PIN first; the trip completes only with the right PIN.'}</p></section>`;
+    return `<section class="zt-card ztd-col"><span>${k == 'down' ? 'Collect before loading' : 'Collect after delivery'}</span><b class="n">${peso(amt)}</b><p>${k == 'down' ? `Half of the fare, by ${how(b, k)}. Loading starts after you record it.` : `${cap(how(b, k))}. Ask for the customer’s Delivery PIN first; the trip completes only with the right PIN.`}</p></section>`;
   };
   const noShowCard = b => {
     const w = waitSecs(b),
@@ -242,7 +249,7 @@
 
   window.addEventListener(
     'click',
-    e => {
+    async e => {
       const t = e.target.closest('[data-a="ztd-noshow"]');
       if (!t) return;
       e.preventDefault();
@@ -251,7 +258,7 @@
         b = S.bk.find(x => x.id == id);
       if (!b) return;
       const fee = Math.round((+b.tot || 0) * 10) / 100;
-      if (!confirm(`Mark ${id} as a no-show?\n\nThe booking closes and the customer owes a ${peso(fee)} no-show fee, which goes to you. Only do this if you waited at the right address and called.`)) return;
+      if (!(await ZCONFIRM(`Mark ${id} as a no-show?\n\nThe booking closes and the customer owes a ${peso(fee)} no-show fee, which goes to you. Only do this if you waited at the right address and called.`, { title: 'Mark as no-show', ok: 'Mark no-show', cancel: 'Go back' }))) return;
       t.disabled = true;
       ZAPI.act('noShow', { id }).then(r => {
         t.disabled = false;

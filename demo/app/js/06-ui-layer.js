@@ -170,10 +170,12 @@ render = function () {
     b.className = 'hb';
     b.dataset.a = 'bell';
     b.setAttribute('aria-label', 'Notifications');
+    b.setAttribute('role', 'button');
+    b.tabIndex = 0;
     $('#hs').before(b);
   }
   const un = myNt().filter(n => !n.r).length;
-  $('#bl').innerHTML = bellI + (un ? '<i aria-label="' + un + ' unread"></i>' : '');
+  $('#bl').innerHTML = bellI + (un ? '<i role="img" aria-label="' + un + ' unread"></i>' : '');
   $('#hs').innerHTML = `<span class="zav">${initials(S.me.name)}</span>`;
   $('#hs').setAttribute('aria-label', 'Profile');
   $('#lo').hidden = true;
@@ -338,7 +340,7 @@ document.addEventListener(
       const bl = $('#bl');
       if (S.me && bl) {
         const un = myNt().filter(n => !n.r).length;
-        bl.innerHTML = bellI + (un ? '<i aria-label="' + un + ' unread"></i>' : '');
+        bl.innerHTML = bellI + (un ? '<i role="img" aria-label="' + un + ' unread"></i>' : '');
       }
     }, 0);
   },

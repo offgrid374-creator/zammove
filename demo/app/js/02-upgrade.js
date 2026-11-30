@@ -443,14 +443,26 @@ const MY = new Set([
   'submitbk',
   'saveprof',
 ]);
-const busyBtn = t => {
+const busyBtn = (t, label) => {
+  const was = t.textContent;
   t.disabled = true;
   t.classList.add('is-busy');
+  if (label) t.textContent = label;
   return () => {
     t.disabled = false;
     t.classList.remove('is-busy');
+    if (label) t.textContent = was;
   };
 };
+/* after a successful send: the button reads "Submitted ✓" and stays disabled for a moment, so it is clear the form went through */
+const sentBtn = (t, text = 'Submitted ✓', ms = 1000) =>
+  new Promise(res => {
+    t.classList.remove('is-busy');
+    t.classList.add('is-sent');
+    t.disabled = true;
+    t.textContent = text;
+    setTimeout(res, ms);
+  });
 document.addEventListener(
   'click',
   async e => {
@@ -580,12 +592,7 @@ document.addEventListener(
       const b = S.bk.find(x => x.id == id);
       if (!b) return;
       const fee = cancelFee(b);
-      if (fee && msg.cf != id) {
-        msg.cf = id;
-        toast('A cancellation fee of ' + peso(fee) + ' applies. Tap Cancel again to confirm.');
-        return;
-      }
-      msg.cf = 0;
+      if (fee && !(await ZCONFIRM('A cancellation fee of ' + peso(fee) + ' applies if you cancel this booking now.', { title: 'Cancel with a fee', ok: 'Cancel and pay ' + peso(fee), cancel: 'Keep my booking' }))) return;
       const r = await ZAPI.act('cancelBooking', { id });
       if (!r.ok) toast(r.err);
       else toast('Booking cancelled');
@@ -627,7 +634,7 @@ document.addEventListener(
         }
       };
       if (!$('#lc') || !$('#lc').checked) return er('Please confirm the pickup and drop-off locations.');
-      const done = busyBtn(t),
+      const done = busyBtn(t, 'Submitting…'),
         ph = await pimg('cp'),
         r = await ZAPI.act('createBooking', {
           pu: val('pu'),
@@ -641,8 +648,11 @@ document.addEventListener(
           dc: val('dc'),
           ph,
         });
-      done();
-      if (!r.ok) return er(r.err);
+      if (!r.ok) {
+        done();
+        return er(r.err);
+      }
+      await sentBtn(t);
       msg = {};
       toast('Booking request submitted');
       view = 'bookings';
@@ -651,7 +661,7 @@ document.addEventListener(
     }
     if (a == 'submitinc') {
       const sev = val('isv'),
-        done = busyBtn(t),
+        done = busyBtn(t, 'Submitting…'),
         ph = await pimg('ip'),
         r = await ZAPI.act('createIncident', {
           bid: val('ib'),
@@ -661,16 +671,17 @@ document.addEventListener(
           d: val('id'),
           ph,
         });
-      done();
+      if (!r.ok) done();
       msg.inc = r.ok ? '' : r.err;
       if (r.ok) {
+        await sentBtn(t);
         msg.ib = '';
         toast(sev == 'High' ? 'High severity report submitted. Staff were notified.' : 'Report submitted');
       }
       return render();
     }
     if (a == 'submitrn') {
-      const done = busyBtn(t),
+      const done = busyBtn(t, 'Submitting…'),
         ip = await pimg('ri'),
         lp = await pimg('rlp'),
         r = await ZAPI.act('createRental', {
@@ -684,13 +695,14 @@ document.addEventListener(
           ip,
           lp,
         });
-      done();
       if (!r.ok) {
+        done();
         msg.rn = r.err;
         const x = $('#er');
         if (x) x.textContent = r.err;
         return;
       }
+      await sentBtn(t);
       msg = {};
       toast('Rental request submitted');
       return render();

@@ -240,7 +240,7 @@
       box.hidden = false;
       let r = null;
       try {
-        r = await get('/geo/search?q=' + encodeURIComponent(q));
+        r = await get('/geo/search?q=' + encodeURIComponent(q) + '&svc=' + (['rp', 'rr'].includes(f.id) ? 'rent' : 'haul')); // rentals search every approved area, hauling only the city
       } catch (err) {}
       if (f.value.trim() != q) return;
       box.querySelectorAll('.zbm-osm').forEach(x => x.remove());

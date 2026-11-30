@@ -152,7 +152,7 @@ document.addEventListener(
       upd();
     }
     if (
-      ['pay', 'submitbk', 'submitrn', 'submitinc', 'review', 'saveprof'].includes(a) &&
+      ['pay', 'review', 'saveprof'].includes(a) &&
       t.classList.contains('btn')
     ) {
       t.classList.add('is-busy');

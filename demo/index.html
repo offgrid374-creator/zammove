@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="app/css/home.css" />
     <link rel="stylesheet" href="app/css/verify.css" />
     <link rel="stylesheet" href="app/css/report.css" />
+    <link rel="stylesheet" href="app/shared/charts.css" />
   </head>
   <body>
     <header>
@@ -61,10 +62,13 @@
     </header>
     <main id="app"></main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script>window.ZM_IDLE_MIN = 120;</script>
     <!-- front-end demo: the real business rules run in the browser (engine.js) instead of on a server -->
     <script src="seed.js"></script>
     <script src="engine.js"></script>
     <script src="demo-api.js"></script>
+    <script src="app/shared/confirm.js"></script>
+    <script src="app/shared/charts.js"></script>
     <script src="app/js/01-core.js"></script>
     <script src="app/js/02-upgrade.js"></script>
     <script src="app/js/03-public.js"></script>
@@ -94,7 +98,7 @@
     <script src="app/js/26-catalog.js"></script>
     <script src="app/js/27-people.js"></script>
     <script src="app/js/28-extras.js"></script>
-    <script src="../shared/reports.js"></script>
+    <script src="app/shared/reports.js"></script>
     <script src="app/js/29-money.js"></script>
     <script src="app/js/30-turnover.js"></script>
     <script src="app/js/31-recovery.js"></script>
@@ -102,6 +106,11 @@
     <script src="app/js/33-avail.js"></script>
     <script src="app/js/34-guide.js"></script>
     <script src="app/js/35-chat.js"></script>
+    <script src="app/js/36-areas.js"></script>
+    <script src="app/js/37-fielderr.js"></script>
+    <script src="app/js/38-pagehead.js"></script>
+    <script src="app/js/39-rolecharts.js"></script>
+    <script src="app/js/40-a11y.js"></script>
     <script src="demo-panel.js"></script>
   </body>
 </html>
