@@ -17,7 +17,7 @@ const CSP = [
   "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -185,7 +185,7 @@ function createApp({ state, domain, cfg }) {
      The same person sending the same key again within 2 minutes (a double tap, a retry after a dropped connection)
      gets the first answer back instead of running the rule a second time. Only successes are remembered, so a
      refused attempt can always be corrected and sent again. */
-  const IDEMP = new Set(['createBooking', 'createRental', 'createIncident', 'submitProof', 'payCancelFee', 'driverPay', 'rentalPay', 'ownerRemitSend', 'ownerHelper', 'ownerPayDriver']);
+  const IDEMP = new Set(['createBooking', 'createRental', 'submitProof', 'payCancelFee', 'driverPay', 'rentalPay', 'ownerRemitSend', 'ownerHelper', 'ownerPayDriver']);
   const idem = new Map(); // "email|action|key" -> promise of the first answer
   const IDEM_MS = 2 * 60e3;
 
