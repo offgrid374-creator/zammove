@@ -214,8 +214,8 @@ Anonymous visitors no longer get `haulList`/ratings; ratings only for visible us
 ## 7. Git state at handoff
 
 - Branch `integrate-redesign`, remote `origin` = https://github.com/offgrid374-creator/zammove.
-- Last commit: `9317770 Merge the UI redesign (ui/admin-panel) into the latest work`. **About 70 files of work are uncommitted** (everything from the verification pop-up onward: discrepancies, report button, rental return/GCash/refunds/policies, reschedule, no-show, drafts, payment declarations, phone layout fixes, new tests, these notes).
-- The user wanted to test before pushing or opening a PR. Recommended next step: commit in a few reviewed chunks (backend rules + tests, rental UI, booking/payment UI, reports, layout fixes), then ask before pushing.
+- All work up to 2026-11-30 is committed on `integrate-redesign` (backend features, backend platform, frontend, demo, docs v8 + these notes) and **not pushed** yet: ask before pushing or opening a PR.
+- Left uncommitted on purpose: the older documentation drafts in `docs/` (v3, v4, v6, v7 and an unnumbered one); v5 and v8 are committed.
 
 ## 8. Open items / ideas offered but not started
 
