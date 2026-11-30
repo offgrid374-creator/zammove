@@ -10,6 +10,7 @@
    drivers can also work as helpers. A booking with helpers needs them named before departure, and the
    customer sees who handles their cargo. */
 const { now, rid, str, img, ok, no, r2 } = require('../util');
+const C = require('./constants');
 
 module.exports = (S, h) => {
   /* the owner a driver works for: set on approval; older drivers belong to the owner of the vehicle they drive */
@@ -21,14 +22,42 @@ module.exports = (S, h) => {
       v = a && h.vOf(a.vehicle);
     return (v && v.owner) || '';
   };
-  /* who can work as a helper on this owner's trips: registered helpers and the owner's own drivers */
+  /* a mover's review status: new and older registrations wait for ZamMove staff (Pending) until approved */
+  h.moverSt = x => x.st || 'Pending';
+  /* age in whole years from a birth date (YYYY-MM-DD), by the Philippine calendar; null when it is not a date */
+  h.ageOf = dob => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ''));
+    if (!m) return null;
+    const [y, mo, d] = [+m[1], +m[2], +m[3]],
+      t = new Date(Date.now() + 8 * 36e5),
+      dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() != y || dt.getUTCMonth() != mo - 1 || dt.getUTCDate() != d) return null;
+    let a = t.getUTCFullYear() - y;
+    if (t.getUTCMonth() + 1 < mo || (t.getUTCMonth() + 1 == mo && t.getUTCDate() < d)) a--;
+    return a;
+  };
+  /* what a customer may know about a mover: name, age, photo, experience. Never the phone, the ID or the birth date. */
+  h.moverPublic = id => {
+    if (String(id).startsWith('D:')) {
+      const u = S.users.find(x => h.pkey(x.em) == String(id).slice(2));
+      return u ? { age: h.ageOf(u.dob), photo: u.photo || '' } : {};
+    }
+    for (const o of S.users) {
+      const x = (o.helpers || []).find(y => y.id == id);
+      if (x) return { age: h.ageOf(x.dob), exp: x.exp || 0, photo: x.photo || '' };
+    }
+    return {};
+  };
+  /* who can work as a mover on this owner's trips: the owner's approved movers and the owner's own (approved) drivers */
   h.crewOf = owner => {
     const o = h.U(owner);
     if (!o) return [];
-    const helpers = (o.helpers || []).filter(x => !x.off).map(x => ({ id: x.id, name: x.name, ph: x.ph, kind: 'Helper' }));
+    const helpers = (o.helpers || [])
+      .filter(x => !x.off && h.moverSt(x) == 'Approved')
+      .map(x => ({ id: x.id, name: x.name, ph: x.ph, kind: 'Helper', age: h.ageOf(x.dob), exp: x.exp || 0, photo: x.photo || '' }));
     const drivers = S.users
       .filter(u => h.okr(u, 'driver') && h.driverOwner(u.em) == owner)
-      .map(u => ({ id: 'D:' + h.pkey(u.em), name: u.name, ph: u.ph, kind: 'Driver' }));
+      .map(u => ({ id: 'D:' + h.pkey(u.em), name: u.name, ph: u.ph, kind: 'Driver', age: h.ageOf(u.dob), photo: u.photo || '' }));
     return [...helpers, ...drivers];
   };
 
@@ -70,14 +99,57 @@ module.exports = (S, h) => {
       }
       const name = str(p.name, 80),
         ph = str(p.ph, 20).replace(/\s+/g, ''),
-        idph = img(p.idph);
-      if (name.length < 3) return no('Enter the helper’s full name.');
+        idph = img(p.idph),
+        photo = img(p.photo),
+        dob = str(p.dob, 10) || (x && x.dob) || '',
+        exp = p.exp === undefined || p.exp === '' ? (x && x.exp) || 0 : Math.max(0, Math.min(60, Math.round(+p.exp) || 0)),
+        age = h.ageOf(dob);
+      if (name.length < 3) return no('Enter the mover’s full name.');
       if (!/^(09|\+639)\d{9}$/.test(ph)) return no('Enter a PH mobile number (09XXXXXXXXX).');
+      if (age == null) return no('Enter the mover’s birth date.');
+      if (age < C.MOVER_MIN_AGE) return no(`A mover must be at least ${C.MOVER_MIN_AGE} years old.`);
+      if (age > 80) return no('Check the birth date: it gives an age over 80.');
       if (p.act == 'add') {
-        if (!idph) return no('Upload a photo of the helper’s valid ID.');
-        L.push({ id: rid('HP'), name, ph, idph, t: now() });
-      } else Object.assign(x, { name, ph, ...(idph ? { idph } : {}) });
-      h.au(me.em, 'helper ' + (p.act == 'add' ? 'registered' : 'updated'), { name });
+        if (!idph) return no('Upload a photo of the mover’s valid ID.');
+        if (!photo) return no('Upload a clear photo of the mover’s face. Customers see it so they know who comes.');
+        if (p.consent !== true) return no('Confirm that the mover agreed to show their name, age and photo to customers.');
+        L.push({ id: rid('HP'), name, ph, dob, exp, idph, photo, st: 'Pending', t: now() });
+      } else {
+        /* a change to who the person is (name, birth date, photos) goes back to ZamMove for review */
+        const again = name != x.name || dob != x.dob || (photo && photo != x.photo) || (idph && idph != x.idph) || h.moverSt(x) != 'Approved';
+        Object.assign(x, { name, ph, dob, exp, ...(idph ? { idph } : {}), ...(photo ? { photo } : {}) });
+        if (again && h.moverSt(x) != 'Pending') Object.assign(x, { st: 'Pending', note: '' });
+        else if (again && !x.st) x.st = 'Pending';
+      }
+      const mover = p.act == 'add' ? L[L.length - 1] : x;
+      if (h.moverSt(mover) == 'Pending') h.staffEms().forEach(em => h.ntf(em, 'Mover to review', `${name} was registered by ${me.name}. Check the ID, photo and age.`));
+      h.au(me.em, 'mover ' + (p.act == 'add' ? 'registered' : 'updated'), { name });
+      return ok();
+    },
+    /* ZamMove staff: approve or reject a mover registered by an owner; only approved movers can be named on a booking */
+    moverReview(me, p) {
+      if (!h.isAdmin(me)) return no('Only ZamMove administrators can review movers.');
+      const o = h.U(p.owner),
+        x = o && (o.helpers || []).find(y => y.id == p.id);
+      if (!x || x.off) return no('Mover not found.');
+      const note = str(p.note, 300);
+      if (p.act == 'approve') {
+        if (!x.dob || !x.photo || !x.idph) return no('This mover’s profile is incomplete. Ask the owner to add the birth date, face photo and ID photo.');
+        if ((h.ageOf(x.dob) ?? 0) < C.MOVER_MIN_AGE) return no(`A mover must be at least ${C.MOVER_MIN_AGE} years old.`);
+        Object.assign(x, { st: 'Approved', note: '', rv: { by: me.em, t: now() } });
+        h.ntf(o.em, 'Mover approved', `${x.name} was approved. You can now name them on bookings.`);
+      } else if (p.act == 'reject') {
+        if (note.length < 5) return no('Tell the owner why (at least 5 characters).');
+        Object.assign(x, { st: 'Rejected', note, rv: { by: me.em, t: now() } });
+        /* not yet departed: take the person off any booking they were named on, and tell the driver */
+        S.bk.filter(b => !C_DONE(b) && (b.helpers || []).some(y => y.id == x.id)).forEach(b => {
+          b.helpers = b.helpers.filter(y => y.id != x.id);
+          (b.ev = b.ev || []).push({ t: now(), by: me.em, from: b.st, to: b.st, note: `${x.name} is no longer approved; name another mover` });
+          if (b.drvUser) h.ntf(b.drvUser, 'Name another mover', `${b.id}: ${x.name} is no longer approved. Choose another mover before departure.`);
+        });
+        h.ntf(o.em, 'Mover not approved', `${x.name} was not approved: ${note}`);
+      } else return no('Choose approve or reject.');
+      h.au(me.em, 'mover ' + (p.act == 'approve' ? 'approved' : 'rejected'), { owner: o.em, id: x.id, name: x.name });
       return ok();
     },
     /* owner: a discount on a trip with their vehicle (e.g. a friend). Up to 50% of the fare and never more than
@@ -129,9 +201,9 @@ module.exports = (S, h) => {
       const crew = h.crewOf(owner),
         ids = [...new Set(Array.isArray(p.ids) ? p.ids : [])],
         pick = ids.map(id => crew.find(c => c.id == id)).filter(Boolean);
-      if (pick.length != ids.length) return no('Choose helpers from your registered list.');
+      if (pick.length != ids.length) return no('Choose movers from your approved list. A mover who is waiting for approval cannot be named yet.');
       if (pick.length != +b.mv) return no(`This booking needs ${b.mv} helper${b.mv > 1 ? 's' : ''}; you chose ${pick.length}.`);
-      b.helpers = pick.map(c => ({ id: c.id, name: c.name, ph: c.ph, kind: c.kind }));
+      b.helpers = pick.map(c => ({ id: c.id, name: c.name, ph: c.ph, kind: c.kind })); // a customer sees these through h.moverPublic (name, age, photo)
       (b.ev = b.ev || []).push({ t: now(), by: me.em, from: b.st, to: b.st, note: 'Helpers: ' + pick.map(c => c.name).join(', ') });
       h.au(me.em, 'booking helpers', { bk: b.id, n: pick.length });
       h.ntf(b.cu, 'Your helpers', `${b.id}: ${pick.map(c => c.name).join(' and ')} will help ${b.drv} with your items.`);

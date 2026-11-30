@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, future } = require('./_setup');
+const views = require('../src/views');
 
 const pic = 'data:image/jpeg;base64,AAAA';
 const form = x => ({ roles: ['driver'], phone: '0917', address: 'Tetuan', license: 'N01-99-123456', licExp: future(500), clrExp: future(300), docs: { driver: [pic, pic, pic, pic] }, ...x });
@@ -21,8 +22,10 @@ test('a driver applies to an owner; the owner approves before ZamMove reviews; t
   assert.ok((await t.act('o@t.ph', 'ownerAppDecide', { id: a.id, ok: true })).ok);
   assert.equal(a.st, 'Pending Review');
   const ans = Object.fromEntries(require('../src/domain/constants').IVQ.driver.map(q => [q.id, { r: 'pass', n: '' }]));
-  for (const act of ['verify', 'interview', 'ivsave', 'orient', 'orientdone', 'approve'])
-    assert.ok((await t.act('a@t.ph', 'appAction', { id: a.id, act, ans, when: '2026-12-01T10:00', where: 'Office' })).ok, act);
+  for (const act of ['verify', 'interview', 'ivsave', 'orient', 'orientdone']) assert.ok((await t.act('a@t.ph', 'appAction', { id: a.id, act, ans, when: '2026-12-01T10:00', where: 'Office' })).ok, act);
+  assert.match((await t.act('a@t.ph', 'appAction', { id: a.id, act: 'approve' })).err, /no profile photo/, 'a driver needs a face photo first');
+  assert.ok((await t.act('c2@t.ph', 'setPhoto', { photo: pic })).ok);
+  assert.ok((await t.act('a@t.ph', 'appAction', { id: a.id, act: 'approve' })).ok, 'approve');
   assert.equal(t.d.h.U('c2@t.ph').employer, 'o@t.ph');
   assert.equal(t.d.h.driverOwner('c2@t.ph'), 'o@t.ph');
 });
@@ -48,15 +51,29 @@ test('owners see only their own drivers and cannot assign another owner’s driv
   assert.ok(v.myDrivers.includes('d1@t.ph'), 'the driver of the owner’s van is theirs');
 });
 
-test('owners register helpers; a booking with helpers names them before departure; the customer is told', async () => {
+const mover = x => ({ act: 'add', name: 'Pedro Cruz', ph: '09171112222', idph: pic, photo: pic, dob: '1995-05-05', exp: 3, consent: true, ...x });
+test('owners register movers; staff approve them; only approved movers can be named on a booking; the customer sees name, age and photo', async () => {
   const t = await setup();
-  assert.match((await t.act('c1@t.ph', 'ownerHelper', { act: 'add', name: 'Pedro Cruz', ph: '09171112222', idph: pic })).err, /vehicle owner/);
-  assert.match((await t.act('o@t.ph', 'ownerHelper', { act: 'add', name: 'Pedro Cruz', ph: '0917', idph: pic })).err, /mobile/);
-  assert.match((await t.act('o@t.ph', 'ownerHelper', { act: 'add', name: 'Pedro Cruz', ph: '09171112222' })).err, /ID/);
-  assert.ok((await t.act('o@t.ph', 'ownerHelper', { act: 'add', name: 'Pedro Cruz', ph: '09171112222', idph: pic })).ok);
-  assert.ok((await t.act('o@t.ph', 'ownerHelper', { act: 'add', name: 'Jose Ramos', ph: '09173334444', idph: pic })).ok);
+  assert.match((await t.act('c1@t.ph', 'ownerHelper', mover())).err, /vehicle owner/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ ph: '0917' }))).err, /mobile/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ idph: '' }))).err, /ID/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ photo: '' }))).err, /photo of the mover/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ dob: '' }))).err, /birth date/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ dob: '2015-01-01' }))).err, /at least 18/);
+  assert.match((await t.act('o@t.ph', 'ownerHelper', mover({ consent: false }))).err, /agreed/);
+  assert.ok((await t.act('o@t.ph', 'ownerHelper', mover())).ok);
+  assert.ok((await t.act('o@t.ph', 'ownerHelper', mover({ name: 'Jose Ramos', ph: '09173334444', dob: '1990-02-02' }))).ok);
+  const mine = t.d.h.U('o@t.ph').helpers;
+  assert.deepEqual(mine.map(x => x.st), ['Pending', 'Pending'], 'new movers wait for review');
+  assert.ok(t.S.nt.some(n => n.h == 'Mover to review'), 'staff are told');
+  /* pending movers are not in the pool; the owner's drivers are */
+  assert.ok(!t.d.h.crewOf('o@t.ph').some(c => c.kind == 'Helper'));
+  assert.match((await t.act('o@t.ph', 'moverReview', { owner: 'o@t.ph', id: mine[0].id, act: 'approve' })).err, /Only ZamMove administrators/);
+  assert.match((await t.act('a@t.ph', 'moverReview', { owner: 'o@t.ph', id: mine[0].id, act: 'reject' })).err, /why/);
+  for (const m of mine) assert.ok((await t.act('a@t.ph', 'moverReview', { owner: 'o@t.ph', id: m.id, act: 'approve' })).ok);
+  assert.ok(t.S.nt.some(n => n.to == 'o@t.ph' && n.h == 'Mover approved'));
   const crew = t.d.h.crewOf('o@t.ph');
-  assert.ok(crew.some(c => c.name == 'Pedro Cruz') && crew.some(c => c.kind == 'Driver'), 'helpers and the owner’s drivers');
+  assert.ok(crew.some(c => c.name == 'Pedro Cruz' && c.age >= 30) && crew.some(c => c.kind == 'Driver'), 'approved movers and the owner’s drivers');
   const id = (await t.booking('c1@t.ph', { mv: 2 })).id;
   await t.act('d1@t.ph', 'accept', { id });
   const hp = crew.filter(c => c.kind == 'Helper').map(c => c.id);
@@ -65,5 +82,41 @@ test('owners register helpers; a booking with helpers names them before departur
   assert.ok((await t.act('d1@t.ph', 'bookHelpers', { id, ids: hp })).ok);
   assert.deepEqual(t.bk(id).helpers.map(x => x.name), ['Pedro Cruz', 'Jose Ramos']);
   assert.ok(t.S.nt.some(n => n.to == 'c1@t.ph' && /Pedro Cruz and Jose Ramos/.test(n.b)));
+  /* what the customer receives about them */
+  const seen = views(t.S, t.d.h)(t.me('c1@t.ph')).bk.find(x => x.id == id).helpers;
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].photo && seen[0].age >= 30 && seen[0].exp === 3, 'name, age, photo, experience');
+  assert.ok(seen.every(x => x.ph === undefined && x.dob === undefined && x.idph === undefined), 'no phone, birth date or ID photo');
   assert.match((await t.act('o@t.ph', 'ownerHelper', { act: 'del', id: hp[0] })).err, /not finished/);
+});
+test('changing who a mover is sends them back for review; rejecting takes them off a booking before departure', async () => {
+  const t = await setup();
+  await t.act('o@t.ph', 'ownerHelper', mover());
+  const m = t.d.h.U('o@t.ph').helpers[0];
+  await t.act('a@t.ph', 'moverReview', { owner: 'o@t.ph', id: m.id, act: 'approve' });
+  assert.equal(m.st, 'Approved');
+  assert.ok((await t.act('o@t.ph', 'ownerHelper', { act: 'edit', id: m.id, name: 'Pedro Cruz', ph: '09175556666', dob: '1995-05-05', exp: 5 })).ok);
+  assert.equal(m.st, 'Approved', 'a new phone number or experience does not need a new review');
+  assert.ok((await t.act('o@t.ph', 'ownerHelper', { act: 'edit', id: m.id, name: 'Pedro A. Cruz', ph: '09175556666', dob: '1995-05-05' })).ok);
+  assert.equal(m.st, 'Pending', 'a different name goes back for review');
+  await t.act('a@t.ph', 'moverReview', { owner: 'o@t.ph', id: m.id, act: 'approve' });
+  const id = (await t.booking('c1@t.ph', { mv: 1 })).id;
+  await t.act('d1@t.ph', 'accept', { id });
+  assert.ok((await t.act('d1@t.ph', 'bookHelpers', { id, ids: [m.id] })).ok);
+  assert.ok((await t.act('a@t.ph', 'moverReview', { owner: 'o@t.ph', id: m.id, act: 'reject', note: 'The photo is blurry' })).ok);
+  assert.equal(m.st, 'Rejected');
+  assert.equal((t.bk(id).helpers || []).length, 0, 'removed from the booking that has not left yet');
+  assert.ok(t.S.nt.some(n => n.to == 'd1@t.ph' && n.h == 'Name another mover'));
+  assert.ok(!t.d.h.crewOf('o@t.ph').some(c => c.id == m.id));
+});
+test('the profile photo is saved, shown on the driver’s public card, and can be removed', async () => {
+  const t = await setup();
+  assert.ok((await t.act('d1@t.ph', 'setPhoto', { photo: pic })).ok);
+  assert.equal(t.d.h.U('d1@t.ph').photo, pic);
+  const id = (await t.booking('c1@t.ph')).id;
+  await t.act('d1@t.ph', 'accept', { id });
+  const card = views(t.S, t.d.h)(t.me('c1@t.ph')).users.find(u => u.em == 'd1@t.ph');
+  assert.equal(card.photo, pic, 'the customer sees the driver’s photo');
+  assert.ok((await t.act('d1@t.ph', 'setPhoto', { photo: '' })).ok);
+  assert.equal(t.d.h.U('d1@t.ph').photo, undefined);
 });

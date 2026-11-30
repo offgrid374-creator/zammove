@@ -87,8 +87,10 @@ test('recommendation waits for the application and moves to the driver when it i
   const app = t.S.apps.find(a => a.user == 'c2@t.ph');
   assert.deepEqual(app.rec, [r.id], 'the application shows the recommendation');
   const ans = Object.fromEntries(require('../src/domain/constants').IVQ.driver.map(q => [q.id, { r: 'pass', n: '' }]));
-  for (const act of ['verify', 'interview', 'ivsave', 'orient', 'orientdone', 'approve'])
-    assert.ok((await t.act('a@t.ph', 'appAction', { id: app.id, act, ans, when: '2026-12-01T10:00', where: 'Office' })).ok, act);
+  for (const act of ['verify', 'interview', 'ivsave', 'orient', 'orientdone']) assert.ok((await t.act('a@t.ph', 'appAction', { id: app.id, act, ans, when: '2026-12-01T10:00', where: 'Office' })).ok, act);
+  assert.match((await t.act('a@t.ph', 'appAction', { id: app.id, act: 'approve' })).err, /no profile photo/);
+  assert.ok((await t.act('c2@t.ph', 'setPhoto', { photo: pic })).ok);
+  assert.ok((await t.act('a@t.ph', 'appAction', { id: app.id, act: 'approve' })).ok, 'approve');
   assert.equal(A(t, r.id).st, 'Awaiting Driver');
   assert.equal(t.S.users.find(u => u.em == 'c2@t.ph').dx.lic, future(500));
 });

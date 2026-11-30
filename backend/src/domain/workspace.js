@@ -176,6 +176,7 @@ module.exports = (S, h) => ({
       const u = h.U(a.user),
         r = u && (u.roles || []).find(x => x.t == a.role);
       if (!r) return no('Applicant role record is missing.');
+      if (a.role == 'driver' && !u.photo) return no('This driver has no profile photo yet. Ask them to add one under Profile before approval, so customers can recognise them.');
       go('Approved');
       Object.assign(r, { st: 'approved', by: me.em, at: now() });
       if (a.role == 'driver') {
@@ -358,7 +359,8 @@ module.exports = (S, h) => ({
       /* optional: also offered with one of the owner's drivers, at this extra rate per day */
       const drv = p.drv === undefined || p.drv === '' || p.drv === null ? +(v.rent || {}).drv || 0 : Math.round(+p.drv);
       if (!(drv == 0 || (drv >= 300 && drv <= 20000))) return no('Set the driver rate between ₱300 and ₱20,000 a day, or 0 for self-drive only.');
-      v.rent = { on: true, day, dep, ...(drv ? { drv } : {}) };
+      const ids = Array.isArray(p.areas) ? [...new Set(p.areas.map(String))].filter(x => h.rentAreas().some(a => a.id == x)) : [];
+      v.rent = { on: true, day, dep, ...(drv ? { drv } : {}), ...(ids.length ? { areas: ids } : {}) };
     }
     v.hist.push({
       e: on

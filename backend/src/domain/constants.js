@@ -79,6 +79,7 @@ const RBUSY = ['Pending', 'Approved', 'Active'];
 const DC = { ZAM10: 0.1, WELCOME: 0.05 },
   /* helpers (movers) the driver brings, at most this many per vehicle type; the mover fee goes to the driver */
   MOV_MAX = { tw: 1, pk: 2, l3: 3, cv: 4, w6: 6 },
+  MOVER_MIN_AGE = 18, // a mover must be at least this old to be registered
   /* how much is being moved: the smallest vehicle type that fits (types in HV are ordered small to large) */
   SIZES = [
     { id: 'S', n: 'A few items (boxes, one appliance)', min: 'tw' },
@@ -144,7 +145,7 @@ const CONTRACT = [
   ],
   [
     'Permitted use',
-    'The vehicle stays within Zamboanga City unless the Owner agrees in writing. It may not be used for hauling or transport for hire, racing, towing, driving under the influence, carrying more passengers than its seats, or any unlawful purpose.',
+    'The vehicle stays within the rental areas that ZamMove approves (Zamboanga City and the other approved Zamboanga areas) unless the Owner agrees in writing. It may not be used for hauling or transport for hire, racing, towing, driving under the influence, carrying more passengers than its seats, or any unlawful purpose.',
   ],
   [
     'Location sharing',
@@ -433,6 +434,36 @@ const kmFrom = (t, la, lo) => {
   const A = coord(t);
   return A ? hv(A, [la, lo]) : null;
 };
+/* ---- Rental coverage (vehicle rentals only). Hauling and moving stay inside Zamboanga City (inZC above);
+   the two rules are kept apart. An administrator manages the list in the settings (S.cfg.rentAreas):
+   each area is a circle (centre + radius in km) with an on/off switch and a fee added to a rental that
+   starts or ends there. The city is matched by its own boundary. ---- */
+const HAUL_ONLY_MSG = 'Hauling and moving services are currently available only within Zamboanga City. Choose a pickup and a drop-off inside Zamboanga City.';
+const DEFAULT_RENT_AREAS = [
+  { id: 'zc', name: 'Zamboanga City', city: true, on: true, fee: 0 },
+  { id: 'zds', name: 'Zamboanga del Sur', lat: 7.8257, lng: 123.437, r: 75, on: true, fee: 0, alias: ['pagadian'] },
+  { id: 'zsb', name: 'Zamboanga Sibugay', lat: 7.7835, lng: 122.5864, r: 60, on: true, fee: 0, alias: ['ipil'] },
+  { id: 'zdn', name: 'Zamboanga del Norte', lat: 8.5886, lng: 123.3409, r: 80, on: true, fee: 0, alias: ['dipolog', 'dapitan'] },
+];
+/* "(lat, lng)" in a place text, whatever the city; null when the place has none */
+const anyCoord = t => {
+  const m = String(t || '').match(/\((-?\d+\.\d+), (-?\d+\.\d+)\)/);
+  return m ? [+m[1], +m[2]] : null;
+};
+/* the enabled rental area a place belongs to, or null: coordinates decide; without them the name does */
+const rentAreaOf = (areas, t) => {
+  const L = (areas && areas.length ? areas : DEFAULT_RENT_AREAS).filter(a => a.on),
+    city = L.find(a => a.city) || null,
+    c = anyCoord(t);
+  if (c) {
+    if (zcBox(c[0], c[1])) return city;
+    const hit = L.filter(a => !a.city && hv([a.lat, a.lng], c) <= a.r).sort((a, b) => hv([a.lat, a.lng], c) - hv([b.lat, b.lng], c));
+    return hit[0] || null;
+  }
+  if (inZC(t)) return city;
+  const s = String(t || '').toLowerCase();
+  return L.find(a => !a.city && [a.name, ...(a.alias || [])].some(k => s.includes(String(k).toLowerCase()))) || null;
+};
 const kmBetween = (a, b) => {
   const A = coord(a),
     B = coord(b);
@@ -482,6 +513,7 @@ module.exports = {
   DEP,
   DEP_MAX,
   MOV_MAX,
+  MOVER_MIN_AGE,
   SIZES,
   LATE_MIN,
   GHOST_MIN,
@@ -511,6 +543,11 @@ module.exports = {
   RET_FAR_KM,
   RET_PHOTO_MIN,
   kmFrom,
+  HAUL_ONLY_MSG,
+  DEFAULT_RENT_AREAS,
+  anyCoord,
+  rentAreaOf,
+  hv,
   CONTRACT_V,
   DRIVER_AGREEMENT_V,
   DRIVER_AGREEMENT,

@@ -38,6 +38,7 @@ module.exports = (S, h) => {
     st: b.st,
     cr: b.cr,
     ph: b.ph,
+    pmPref: b.pmPref,
     declined: (b.declined || []).includes(em) ? [em] : [],
     share: (() => {
       const a = h.asgOf(em),
@@ -50,6 +51,7 @@ module.exports = (S, h) => {
   const customerBk = b => {
     const x = cleanBk(b);
     delete x.split; // the customer sees the fare only
+    x.helpers = (b.helpers || []).map(y => ({ id: y.id, name: y.name, kind: y.kind, ...h.moverPublic(y.id) }));
     const vo = b.flow == 'owner' && h.U((h.vOf(b.veh) || {}).owner);
     if (vo && vo.gcash) x.payTo = { name: vo.gcash.name, no: vo.gcash.no }; // GCash goes to the vehicle owner
     if (!C.TRACK_ST.includes(b.st)) {
@@ -212,6 +214,7 @@ module.exports = (S, h) => {
       };
     });
   const base = () => ({
+    rentAreas: h.rentAreas().map(a => ({ id: a.id, name: a.name, on: !!a.on, fee: +a.fee || 0, ...(a.city ? { city: true } : { lat: a.lat, lng: a.lng, r: a.r, alias: a.alias || [] }) })),
     cfg: {
       coShare: S.cfg.coShare,
       pendMin: S.cfg.pendMin || 30,

@@ -9,7 +9,20 @@ const C = require('./domain/constants');
 const UA = process.env.GEO_USER_AGENT || 'ZamMove/1.0 (Zamboanga City logistics prototype)';
 const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 const OSRM = process.env.OSRM_URL || 'https://router.project-osrm.org';
-const VIEWBOX = '121.90,7.50,122.40,6.85'; // west,north,east,south: Zamboanga City
+const VIEWBOX = '121.90,7.50,122.40,6.85'; // west,north,east,south: Zamboanga City (hauling and moving)
+/* rentals: the box around every enabled rental area (a circle of r km around each centre, and the city) */
+const rentBox = areas => {
+  let w = 121.9, n = 7.5, e = 122.4, s = 6.85;
+  for (const a of (areas || []).filter(x => x.on && !x.city)) {
+    const dl = a.r / 111,
+      dg = a.r / (111 * Math.cos((a.lat * Math.PI) / 180));
+    w = Math.min(w, a.lng - dg);
+    e = Math.max(e, a.lng + dg);
+    n = Math.max(n, a.lat + dl);
+    s = Math.min(s, a.lat - dl);
+  }
+  return [w, n, e, s].map(x => x.toFixed(3)).join(',');
+};
 const TIMEOUT = 7000;
 
 /* small LRU cache */
@@ -58,31 +71,33 @@ const getJSON = async url => {
 };
 const r5 = x => Math.round(x * 1e5) / 1e5;
 /* a short, readable label: "KCC Mall de Zamboanga, Governor Camins Avenue, Camino Nuevo, Zamboanga City" */
-const label = (d, name) => {
+const label = (d, name, area) => {
   const a = d.address || {};
   const parts = [
     name || d.name,
     [a.house_number, a.road].filter(Boolean).join(' '),
     a.neighbourhood || a.quarter || a.suburb || a.village || a.hamlet,
   ].filter((x, i, l) => x && l.indexOf(x) == i);
-  return (parts.length ? parts.join(', ') + ', ' : '') + 'Zamboanga City';
+  return (parts.length ? parts.join(', ') + ', ' : '') + (area || 'Zamboanga City');
 };
 /* "Label (lat, lng)": the format the booking forms and the server already understand */
 const asPlace = (name, lat, lng) =>
   `${String(name).replace(/[()]/g, '').slice(0, 150)} (${r5(lat).toFixed(5)}, ${r5(lng).toFixed(5)})`;
 
-async function search(q) {
+/* svc 'rent': anywhere in the approved rental areas; anything else (hauling and moving): Zamboanga City only */
+async function search(q, svc, areas) {
+  const rent = svc == 'rent';
   q = String(q || '')
     .trim()
     .slice(0, 120);
   if (q.length < 3) return [];
-  const key = q.toLowerCase();
+  const key = (rent ? 'r|' : 'h|') + q.toLowerCase();
   const hit = searches.get(key);
   if (hit) return hit;
   await turn();
   /* naming the city ranks real Zamboanga places above shops that merely contain a word of the query */
   const full = /zamboanga/i.test(q) ? q : q + ' Zamboanga';
-  const url = `${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=8&countrycodes=ph&viewbox=${VIEWBOX}&bounded=1&q=${encodeURIComponent(full)}`;
+  const url = `${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=${rent ? 12 : 8}&countrycodes=ph&viewbox=${rent ? rentBox(areas) : VIEWBOX}&bounded=1&q=${encodeURIComponent(full)}`;
   const rows = await getJSON(url);
   /* rank: places whose own name contains the words typed come first (a mall before the shops inside it) */
   const words = q
@@ -97,10 +112,11 @@ async function search(q) {
     ).length;
   const out = (Array.isArray(rows) ? rows : [])
     .map((d, i) => ({ lat: +d.lat, lng: +d.lon, d, i, s: score(d) }))
-    .filter(x => C.zcBox(x.lat, x.lng))
+    .map(x => ({ ...x, area: rent ? C.rentAreaOf(areas, `(${x.lat}, ${x.lng})`) : C.zcBox(x.lat, x.lng) ? { name: 'Zamboanga City' } : null }))
+    .filter(x => x.area) // the server keeps only places inside the right coverage
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map(x => {
-      const name = label(x.d);
+      const name = label(x.d, undefined, x.area.name);
       return {
         name,
         lat: r5(x.lat),
@@ -114,18 +130,20 @@ async function search(q) {
   return searches.set(key, out);
 }
 
-async function reverse(lat, lng) {
+async function reverse(lat, lng, svc, areas) {
   lat = +lat;
   lng = +lng;
-  if (!C.zcBox(lat, lng)) return null;
-  const key = lat.toFixed(4) + ',' + lng.toFixed(4); // ~11 m
+  const rent = svc == 'rent',
+    area = rent ? C.rentAreaOf(areas, `(${lat.toFixed(5)}, ${lng.toFixed(5)})`) : C.zcBox(lat, lng) ? { name: 'Zamboanga City' } : null;
+  if (!area) return null;
+  const key = (rent ? 'r|' : 'h|') + lat.toFixed(4) + ',' + lng.toFixed(4); // ~11 m
   const hit = reverses.get(key);
   if (hit) return hit;
   await turn();
   const d = await getJSON(
     `${NOMINATIM}/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`
   );
-  const name = d && !d.error ? label(d) : 'Pinned location, Zamboanga City';
+  const name = d && !d.error ? label(d, undefined, area.name) : 'Pinned location, ' + area.name;
   return reverses.set(key, { name, lat: r5(lat), lng: r5(lng), place: asPlace(name, lat, lng) });
 }
 

@@ -99,7 +99,7 @@ test('the owner can record a signed printed copy instead', async () => {
   assert.ok((await release(t, id)).ok);
 });
 
-test('owner map: only the renter shares, only while Active; leaving the city alerts the owner; cleared at return', async () => {
+test('owner map: only the renter shares, only while Active; leaving the rental coverage alerts the owner; cleared at return', async () => {
   const { t, id, rn } = await approved();
   await t.act('o@t.ph', 'rentalDecision', { id, act: 'approve' });
   const ping = (em, lat, lng) => t.act(em, 'rentalPing', { id, lat, lng, acc: 12 });
@@ -114,9 +114,9 @@ test('owner map: only the renter shares, only while Active; leaving the city ale
     t.S.nt.some(n => n.to == 'o@t.ph' && /Location sharing started/.test(n.msg || n.b || JSON.stringify(n)))
   );
   rn().gps.ms -= 10000; // past the 4-second limit
-  assert.ok((await ping('c1@t.ph', 7.8, 122.6)).ok);
+  assert.ok((await ping('c1@t.ph', 14.55, 121.02)).ok); // Metro Manila: outside every rental area
   assert.equal(rn().gps.inArea, false);
-  assert.ok(t.S.nt.some(n => n.to == 'o@t.ph' && /outside Zamboanga City/.test(JSON.stringify(n))));
+  assert.ok(t.S.nt.some(n => n.to == 'o@t.ph' && /outside the (areas|rental coverage)/.test(JSON.stringify(n))));
   assert.equal(rn().trail.length, 2);
   assert.ok((await t.act('c1@t.ph', 'rentalGpsStop', { id })).ok);
   assert.ok(rn().gps.off);

@@ -83,11 +83,11 @@ module.exports = (S, h) => {
       if (d.pu.length < 5 || d.dr.length < 5) return no('Pickup and drop-off addresses are required.');
       if (!C.inZC(d.pu))
         return no(
-          'Pickup address must be within Zamboanga City. Choose a suggestion or add Zamboanga City to the address.'
+          C.HAUL_ONLY_MSG + ' (The pickup address is outside the city.)'
         );
       if (!C.inZC(d.dr))
         return no(
-          'Drop-off address must be within Zamboanga City. Choose a suggestion or add Zamboanga City to the address.'
+          C.HAUL_ONLY_MSG + ' (The drop-off address is outside the city.)'
         );
       if (d.pu.toLowerCase() == d.dr.toLowerCase())
         return no('Pickup and drop-off must be different places.');
@@ -160,7 +160,7 @@ module.exports = (S, h) => {
         if (!(at2 >= at + 2 * 36e5)) return no('The pick-up must be at least 2 hours after the drop-off.');
         const days = Math.max(1, Math.ceil((at2 - at) / 864e5));
         if (days > 30) return no('A reservation can last up to 30 days.');
-        if (!C.inZC(rdr)) return no('The final drop-off must be within Zamboanga City.');
+        if (!C.inZC(rdr)) return no(C.HAUL_ONLY_MSG + ' (The final drop-off is outside the city.)');
         const km2 = C.kmBetween(d.dr, rdr);
         if (!km2) return no('Pick the final drop-off from the suggestions so the distance can be computed.');
         ret = { dt: rdt, tm: rtm, dr: rdr, km: km2, days };
@@ -186,6 +186,7 @@ module.exports = (S, h) => {
         disc: pr.disc,
         dc: pr.disc ? dc : '',
         ph: img(p.ph),
+        ...(['cash', 'gcash', 'both'].includes(p.pm) ? { pmPref: p.pm } : {}), // how the customer expects to pay; confirmed at pickup
         sz: sz.id,
         ...(wt ? { wt } : {}),
         ...(rn ? { rn, rph } : {}),
@@ -480,8 +481,11 @@ module.exports = (S, h) => {
       b.decl[k] = { g, c, cg, chg: r2(cg - c), ref: g ? ref : '', t: now() };
       const parts = [g ? `${peso(g)} by GCash (ref ${ref})` : '', c ? `${peso(c)} in cash` : ''].filter(Boolean).join(' and ');
       h.au(me.em, 'payment declared', { bk: b.id, kind: k, g, c, cg });
+      const now_ = g && c ? 'both' : g ? 'gcash' : 'cash',
+        PL = { cash: 'cash', gcash: 'GCash', both: 'cash and GCash' };
+      const changed = b.pmPref && b.pmPref != now_ ? ` Note: this booking was made for ${PL[b.pmPref]}, but they now pay by ${PL[now_]}.` : '';
       if (b.drvUser)
-        h.ntf(b.drvUser, 'How the customer pays', `${b.id}: ${parts}.` + (c ? ` They will hand you ${peso(cg)} cash; give back ${peso(cg - c)} change.` : ''));
+        h.ntf(b.drvUser, 'How the customer pays', `${b.id}: ${parts}.` + (c ? ` They will hand you ${peso(cg)} cash; give back ${peso(cg - c)} change.` : '') + changed);
       return ok({ decl: b.decl[k] });
     },
     review(me, p) {
@@ -598,7 +602,7 @@ module.exports = (S, h) => {
       const pu = str(p.pu, 200) || b.pu,
         dr = str(p.dr, 200) || b.dr,
         it = str(p.it, 500) || b.it;
-      if (!C.inZC(pu) || !C.inZC(dr)) return no('Pickup and drop-off must be within Zamboanga City.');
+      if (!C.inZC(pu) || !C.inZC(dr)) return no(C.HAUL_ONLY_MSG);
       if (pu.toLowerCase() == dr.toLowerCase()) return no('Pickup and drop-off must be different places.');
       if (it.length < 10) return no('List the items to transport.');
       const km = C.kmBetween(pu, dr);

@@ -266,6 +266,10 @@ module.exports = (S, h) => {
     h.paySum(r.id, 'deposit') >= h.depOf(r) - 0.005 && h.paySum(r.id, 'rental') >= h.rentDue(r) - 0.005;
   h.rnReady = r => paidUp(r) && signed(r); // handover.js: the pickup check opens
   h.rnReadings = readings;
+  /* rental coverage: the administrator's list, else the defaults. Separate from the hauling area (Zamboanga City only). */
+  h.rentAreas = () => (S.cfg.rentAreas && S.cfg.rentAreas.length ? S.cfg.rentAreas : C.DEFAULT_RENT_AREAS);
+  h.rentAreaOf = t => C.rentAreaOf(h.rentAreas(), t);
+  const areaNames = () => h.rentAreas().filter(a => a.on).map(a => a.name).join(', ') || 'no area right now';
   return {
     /* the customer picks one registered vehicle (p.veh) for s..e */
     createRental(me, p) {
@@ -294,8 +298,15 @@ module.exports = (S, h) => {
       const wd = !!p.withDrv,
         drvDay = +((v.rent || {}).drv || 0);
       if (wd && !(drvDay > 0)) return no('This vehicle is not offered with a driver. Choose self-drive or another vehicle.');
-      if (!C.inZC(pu) || (!wd && !C.inZC(rt)))
-        return no('Pickup and return must be in Zamboanga City (pick a known place or include “Zamboanga”).');
+      /* rentals may start and end in any approved area (not only Zamboanga City); the server decides, whatever the browser sent */
+      const pa = h.rentAreaOf(pu),
+        ra = h.rentAreaOf(wd ? rt || pu : rt);
+      if (!pa) return no(`The pickup location is outside our rental coverage. We rent in: ${areaNames()}. Choose a suggestion from the list.`);
+      if (!ra) return no(`The return location is outside our rental coverage. We rent in: ${areaNames()}. Choose a suggestion from the list.`);
+      const only = (v.rent || {}).areas;
+      if (Array.isArray(only) && only.length && (!only.includes(pa.id) || !only.includes(ra.id)))
+        return no(`This vehicle is offered only in: ${h.rentAreas().filter(a => only.includes(a.id)).map(a => a.name).join(', ') || 'no area'}. Choose another pickup and return location or another vehicle.`);
+      const locFee = r2((+pa.fee || 0) + (ra.id != pa.id ? +ra.fee || 0 : 0));
       if (!wd && lic.length < 6) return no('Enter your license number.');
       if (!wd && (!exp || exp < e)) return no('Your license must be valid through the rental period.');
       if (!img(p.ip)) return no('Upload a photo of your valid ID.');
@@ -317,7 +328,10 @@ module.exports = (S, h) => {
         rtm,
         hv: 1, // pickup and return are checked with the renter's code (handover.js)
         days,
-        tot: r2(days * (v.rent.day + (wd ? drvDay : 0))),
+        tot: r2(days * (v.rent.day + (wd ? drvDay : 0)) + locFee),
+        puA: pa.id, // pickup and return areas, and the fee they add
+        rtA: ra.id,
+        locFee,
         ...(wd ? { withDrv: { day: drvDay } } : {}),
         dep: +v.rent.dep || C.DEP,
         st: 'Pending',
@@ -335,6 +349,51 @@ module.exports = (S, h) => {
       h.ntf(me.em, 'Rental request sent', r.id + ' is waiting for the owner’s approval. Do not pay yet: you are told when it is approved.');
       h.ntf(v.owner, 'New rental request', `${r.id}: ${r.vn} (${v.plate}), ${s} ${pt} to ${e} ${rtm}.`);
       return ok({ id: r.id });
+    },
+    /* administrator: add or change a rental area (name, centre, radius, fee, on/off) */
+    rentAreaSave(me, p) {
+      if (!h.isAdmin(me)) return no('Only ZamMove administrators can manage rental locations.');
+      const L = (S.cfg.rentAreas = S.cfg.rentAreas && S.cfg.rentAreas.length ? S.cfg.rentAreas : JSON.parse(JSON.stringify(C.DEFAULT_RENT_AREAS)));
+      const old = p.id && L.find(a => a.id == p.id),
+        fee = Math.round((+p.fee || 0) * 100) / 100,
+        on = p.on !== false && p.on !== 'false';
+      if (p.id && !old) return no('Rental area not found.');
+      if (!(fee >= 0 && fee <= 50000)) return no('The fee must be between ₱0 and ₱50,000.');
+      if (old && old.city) {
+        /* the city is matched by its boundary: only its switch and fee can change */
+        if (!on && !L.some(a => a.id != old.id && a.on)) return no('Keep at least one rental area switched on.');
+        Object.assign(old, { on, fee });
+      } else {
+        const name = str(p.name, 60),
+          lat = +p.lat,
+          lng = +p.lng,
+          r = +p.r;
+        if (name.length < 3) return no('Enter the area name.');
+        if (L.some(a => a.id != (old || {}).id && a.name.toLowerCase() == name.toLowerCase())) return no('There is already an area with this name.');
+        if (!(lat >= 4 && lat <= 22 && lng >= 116 && lng <= 127)) return no('Enter the centre as latitude and longitude inside the Philippines.');
+        if (!(r >= 3 && r <= 300)) return no('The radius must be between 3 and 300 km.');
+        if (old) Object.assign(old, { name, lat, lng, r, fee, on });
+        else L.push({ id: rid('AR'), name, lat, lng, r, fee, on, alias: [] });
+        if (!L.some(a => a.on)) return no('Keep at least one rental area switched on.');
+      }
+      h.au(me.em, 'rental area saved', { id: (old || L[L.length - 1]).id, on, fee });
+      return ok();
+    },
+    rentAreaDel(me, p) {
+      if (!h.isAdmin(me)) return no('Only ZamMove administrators can manage rental locations.');
+      const L = S.cfg.rentAreas || [],
+        x = L.find(a => a.id == p.id);
+      if (!x) return no('Rental area not found.');
+      if (x.city) return no('Zamboanga City cannot be removed. Switch it off instead.');
+      if (S.rn.some(r => (r.puA == x.id || r.rtA == x.id) && !['Returned', 'Rejected', 'Cancelled', 'Expired'].includes(r.st)))
+        return no('A rental that is not finished starts or ends in this area. Switch the area off instead.');
+      S.cfg.rentAreas = L.filter(a => a.id != x.id);
+      if (!S.cfg.rentAreas.some(a => a.on)) {
+        S.cfg.rentAreas = L;
+        return no('Keep at least one rental area switched on.');
+      }
+      h.au(me.em, 'rental area removed', { id: x.id, name: x.name });
+      return ok();
     },
     /* owner of the vehicle (or an administrator) moves the rental along:
      approve | reject (Pending) → release (Approved, deposit verified) → return (Active) → complete (Returned, fully paid) */
@@ -693,7 +752,7 @@ module.exports = (S, h) => {
       if (r.gps && !r.gps.off && ms - r.gps.ms < 4000) return ok({ skipped: true }); // at most one update every 4 s
       const r6 = x => Math.round(x * 1e6) / 1e6,
         first = !r.gpsStart,
-        inArea = C.zcBox(lat, lng),
+        inArea = !!C.rentAreaOf(h.rentAreas(), `(${lat.toFixed(5)}, ${lng.toFixed(5)})`),
         wasIn = !r.gps || r.gps.inArea;
       r.gps = {
         lat: r6(lat),
@@ -716,11 +775,11 @@ module.exports = (S, h) => {
         );
       }
       if (wasIn && !inArea) {
-        h.au(me.em, 'rental left Zamboanga City', { id: r.id });
+        h.au(me.em, 'rental left the rental coverage', { id: r.id });
         h.ntf(
           r.owner,
-          'Vehicle outside Zamboanga City',
-          r.id + ': ' + r.vn + ' was located outside the city limits.'
+          'Vehicle outside the rental coverage',
+          r.id + ': ' + r.vn + ' was located outside the areas where ZamMove rents vehicles.'
         );
       }
       return ok();
@@ -880,7 +939,7 @@ module.exports = (S, h) => {
       if (r.st == 'Active' && e <= r.e) return no('Choose an end date after ' + r.e + ' to extend.');
       const clash = h.rentClash(r.veh, s, e, r.id);
       if (clash) return no(clash);
-      const tot = r2(days * (r.day + (r.withDrv ? +r.withDrv.day || 0 : 0)));
+      const tot = r2(days * (r.day + (r.withDrv ? +r.withDrv.day || 0 : 0)) + (+r.locFee || 0));
       if (r.st == 'Pending') {
         Object.assign(r, { s, e, days, tot });
         (r.hist = r.hist || []).push({ st: 'Pending', t: now(), by: me.em, note: `Dates changed to ${s} → ${e}` });
