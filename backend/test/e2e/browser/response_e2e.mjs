@@ -47,7 +47,8 @@ await fill('#pu', 'Tetuan, Zamboanga City'); await fill('#dr', 'Putik, Zamboanga
 await p.evaluate(() => { document.querySelectorAll('.sug').forEach(s => (s.hidden = true)); });
 const day = new Date(Date.now() + 5 * 864e5 + 8 * 36e5).toISOString().slice(0, 10);
 await fill('#dt', day); await fill('#tm', '10:00');
-await fill('#it', 'Sofa x1, boxes x3');
+/* the item picker: search, Enter, and a quick button */
+await p.fill('#zit-search', 'sofa'); await p.keyboard.press('Enter'); await p.locator('.zit-chip', { hasText: /^Box$/ }).click(); await p.locator('.zit-chip', { hasText: /^Box$/ }).click();
 await p.selectOption('#z7-sz', { index: 1 }); await sleep(1500);
 await p.screenshot({ path: 'ux/book-before.png', fullPage: false });
 if (await p.locator('#lc').count()) await p.check('#lc'); const bookBtn = p.locator('[data-a="submitbk"]').first();

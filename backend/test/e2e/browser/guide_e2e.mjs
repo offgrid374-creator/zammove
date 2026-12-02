@@ -23,12 +23,12 @@ for (const w of [1366, 390]) {
   await C.evaluate(() => { location.hash = '#book'; view = 'book'; render(); }); await sleep(1300);
   const steps0 = await C.evaluate(() => [...document.querySelectorAll('.rv-step .zg-st')].map(i => i.className.replace('zg-st ', '')));
   ok(steps0.length == 4 && steps0[1] == 'ok' && steps0.filter(s => s == 'todo').length == 3, `${w}: book steps start as ! ✓ ! ! (${steps0})`);
-  ok((await C.locator('label.zg-req[for="pu"]').count()) == 1 && (await C.locator('label.zg-req[for="it"]').count()) == 1, `${w}: required fields marked with *`);
-  await C.click('#it'); await C.click('#tm'); await sleep(500);
+  ok((await C.locator('label.zg-req[for="pu"]').count()) == 1 && (await C.locator('label.zg-req[for="zit-search"]').count()) == 1, `${w}: required fields marked with *`);
+  await C.click('#zit-search'); await C.click('#tm'); await sleep(500);
   ok(/List what you are moving/.test(await C.innerText('#app')), `${w}: leaving “items” empty shows a hint under it`);
   await C.fill('#pu', 'Tetuan, Zamboanga City'); await C.fill('#dr', 'Putik, Zamboanga City');
   await C.evaluate(() => document.querySelectorAll('.sug').forEach(s => (s.hidden = true)));
-  await C.fill('#dt', day(5)); await C.fill('#tm', '10:00'); await C.fill('#it', 'Sofa x1, boxes x3');
+  await C.fill('#dt', day(5)); await C.fill('#tm', '10:00'); await C.fill('#zit-search', 'sofa'); await C.keyboard.press('Enter'); await C.locator('.zit-chip', { hasText: /^Box$/ }).click(); // the item picker
   await C.selectOption('#z7-sz', { index: 1 }); await sleep(1500);
   const steps1 = await C.evaluate(() => [...document.querySelectorAll('.rv-step .zg-st')].map(i => i.className.replace('zg-st ', '')));
   ok(steps1.every(s => s == 'ok'), `${w}: all steps ✓ once filled (${steps1})`);

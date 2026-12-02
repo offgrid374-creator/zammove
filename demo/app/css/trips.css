@@ -399,14 +399,21 @@ html[data-mode='dark'] {
 }
 .zb-peso span {
   position: absolute;
-  left: 12px;
+  left: 14px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--tx2);
+  line-height: 1;
+  pointer-events: none; /* a tap on the sign reaches the box */
+  z-index: 1;
 }
+/* room for the ₱ sign wherever the box is (it used to apply only inside .zb-card, and the app-wide input
+   padding won elsewhere, so the amount was drawn under the sign) */
+.zb-peso input,
 .zb-card .zb-peso input {
   width: 100%;
-  padding-left: 26px;
+  padding-left: 32px !important;
+  font-variant-numeric: tabular-nums;
 }
 .zb-fe {
   margin: 8px 0 0;

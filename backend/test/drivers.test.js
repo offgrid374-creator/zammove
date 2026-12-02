@@ -121,8 +121,15 @@ test('ending: open requests are cancelled; an active assignment ends with a reas
   const bk = (await t.booking('c1@t.ph')).id;
   await t.act('d1@t.ph', 'accept', { id: bk });
   await t.act('d1@t.ph', 'step', { id: bk, to: 'On the Way to Pickup' });
-  assert.match((await t.act('o@t.ph', 'assignEnd', { id: 'S1', reason: 'Selling the vehicle next week' })).err, /trip in progress/);
+  /* an active assignment: notice (the agreement's period); at once only for an admin, never during a trip */
+  const n1 = await t.act('o@t.ph', 'assignEnd', { id: 'S1', reason: 'Selling the vehicle next week' });
+  assert.ok(n1.ok && n1.ends, 'notice can be given during a trip; it ends later');
+  assert.equal(t.S.asg.find(x => x.id == 'S1').st, 'Active', 'the driver keeps driving during the notice');
+  assert.match((await t.act('o@t.ph', 'assignEnd', { id: 'S1', reason: 'Selling the vehicle next week', now: true })).err, /ends on/);
+  assert.match((await t.act('a@t.ph', 'assignEnd', { id: 'S1', reason: 'Serious breach reported', now: true })).err, /trip in progress/);
+  assert.match((await t.act('o@t.ph', 'assignEnd', { id: 'S2', reason: 'Selling it now please', now: true })).err, /notice period/);
   assert.ok((await t.act('o@t.ph', 'assignEnd', { id: 'S2', reason: 'Selling the vehicle next week' })).ok);
+  assert.ok((await t.act('d2@t.ph', 'assignEnd', { id: 'S2', now: true })).ok, 'the driver agrees to end at once');
   assert.equal(t.S.asg.find(x => x.id == 'S2').st, 'Ended');
   const id = (await t.act('a@t.ph', 'adminAssignVehicle', { vehicle: 'V3', driver: 'p@t.ph' })).id;
   assert.ok((await t.act('p@t.ph', 'assignEnd', { id, reason: 'I found another vehicle' })).ok);
@@ -136,4 +143,20 @@ test('owners see a driver’s verification status, never their documents', async
   const p = v.users.find(u => u.em == 'p@t.ph');
   assert.equal(p.licExp, future(400));
   assert.ok(!('dx' in p) && !('dxh' in p) && !JSON.stringify(v.apps || []).includes('p@t.ph'));
+});
+
+test('notice: the assignment ends when the notice period is over (not during a trip); the giver can withdraw it', async () => {
+  const t = await pool();
+  const a = () => t.S.asg.find(x => x.id == 'S2');
+  assert.match((await t.act('d2@t.ph', 'assignEndCancel', { id: 'S2' })).err, /no notice/);
+  assert.ok((await t.act('o@t.ph', 'assignEnd', { id: 'S2', reason: 'Selling the vehicle next week' })).ok);
+  assert.match((await t.act('o@t.ph', 'assignEnd', { id: 'S2', reason: 'Selling the vehicle next week' })).err, /already given/);
+  assert.match((await t.act('d2@t.ph', 'assignEndCancel', { id: 'S2' })).err, /Only the person who gave/);
+  assert.ok((await t.act('o@t.ph', 'assignEndCancel', { id: 'S2' })).ok);
+  assert.ok(!a().end && a().st == 'Active', 'withdrawn: it continues');
+  assert.ok((await t.act('d2@t.ph', 'assignEnd', { id: 'S2', reason: 'I am moving to Manila' })).ok);
+  assert.equal(t.d.h.sweepAssignments(), 0, 'nothing happens before the end date');
+  a().end.at = '2000-01-01'; // the notice period is over
+  assert.equal(t.d.h.sweepAssignments(), 1);
+  assert.equal(a().st, 'Ended');
 });

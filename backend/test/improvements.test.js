@@ -19,7 +19,7 @@ async function complete(t, id) {
   if (+t.bk(id).mv > 0) t.bk(id).helpers = Array.from({ length: +t.bk(id).mv }, (_, i) => ({ id: 'H' + i, name: 'Helper ' + i })); // named before departure
   const pin = await t.act('c1@t.ph', 'vNewPin', { id });
   await D(t, id, 'vVerify', { input: pin.pin, kind: 'pin' });
-  await D(t, id, 'vPlate', { input: 'AAA 1111' });
+  await t.act('c1@t.ph', 'vPlate', { id, input: 'AAA 1111' }); // the customer checks the plate
   await D(t, id, 'vSave', { count: 4, items: [true, true], frag: [] });
   await D(t, id, 'vDriverConfirm');
   await t.act('c1@t.ph', 'vCustomerConfirm', { id, reviewed: true });

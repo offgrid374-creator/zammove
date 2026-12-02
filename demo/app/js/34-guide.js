@@ -60,7 +60,8 @@
     if (h.textContent != msg) h.textContent = msg;
     el.setAttribute('aria-invalid', 'true');
   };
-  const labelOf = el => document.querySelector(`#app label[for="${el.id}"]`) || (el.closest('.ac') || el).previousElementSibling;
+  /* a field replaced by a widget (the items box by the item picker, 42-items.js) names the label to use in data-zlab */
+  const labelOf = el => (el.dataset.zlab && document.querySelector(`#app label[for="${el.dataset.zlab}"]`)) || document.querySelector(`#app label[for="${el.id}"]`) || (el.closest('.ac') || el).previousElementSibling;
   const markRequired = () => {
     Object.keys(RULES).forEach(id => {
       const el = document.getElementById(id);
@@ -72,7 +73,9 @@
     });
   };
   document.addEventListener('focusout', e => {
-    const id = e.target && e.target.id;
+    /* leaving a widget that stands in for a field (the item picker for #it) counts as leaving that field */
+    const alias = e.target && e.target.id && document.querySelector('[data-zlab="' + e.target.id + '"]');
+    const id = alias ? alias.id : e.target && e.target.id;
     if (!RULES[id]) return;
     /* a suggestion click can fill the field right after it loses focus */
     setTimeout(() => {

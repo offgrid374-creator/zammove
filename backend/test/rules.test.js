@@ -16,7 +16,7 @@ async function toInTransit(t, id) {
   await toItemsLoaded(t, id);
   const pin = await t.act('c1@t.ph', 'vNewPin', { id });
   assert.ok((await t.act('d1@t.ph', 'vVerify', { id, input: pin.pin, kind: 'pin' })).ok);
-  assert.ok((await t.act('d1@t.ph', 'vPlate', { id, input: 'aaa-1111' })).ok);
+  assert.ok((await t.act('c1@t.ph', 'vPlate', { id, input: 'aaa-1111' })).ok);
   assert.ok((await t.act('d1@t.ph', 'vSave', { id, count: 4, items: [true, true], frag: [] })).ok);
   assert.ok((await t.act('d1@t.ph', 'vDriverConfirm', { id })).ok);
   assert.ok((await t.act('c1@t.ph', 'vCustomerConfirm', { id, reviewed: true })).ok);
@@ -79,8 +79,8 @@ test('full trip: Start PIN, plate, checklist, confirmations, Delivery PIN, payme
   );
   assert.ok((await t.act('d1@t.ph', 'vVerify', { id, input: pin.pin })).ok);
   /* one typo on the plate only warns; the right plate goes through, nothing is reported */
-  assert.match((await t.act('d1@t.ph', 'vPlate', { id, input: 'ZZZ 9999' })).err, /does not match.*enter it again/);
-  assert.ok((await t.act('d1@t.ph', 'vPlate', { id, input: 'AAA1111' })).ok);
+  assert.match((await t.act('c1@t.ph', 'vPlate', { id, input: 'ZZZ 9999' })).err, /does not match.*type it/);
+  assert.ok((await t.act('c1@t.ph', 'vPlate', { id, input: 'AAA1111' })).ok);
   assert.equal(t.bk(id).ver.disc.length, 0, 'a single typo is not reported');
   assert.ok((await t.act('d1@t.ph', 'vSave', { id, count: 4, items: [true, true], frag: [] })).ok);
   assert.ok((await t.act('d1@t.ph', 'vDriverConfirm', { id })).ok);

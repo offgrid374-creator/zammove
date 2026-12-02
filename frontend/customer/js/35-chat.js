@@ -139,6 +139,7 @@
       ? C.msgs
           .map((m, i) => {
             const day = i == 0 || new Date(C.msgs[i - 1].t).toDateString() != new Date(m.t).toDateString();
+            if (m.sys) return `${day ? `<div class="zc-day">${new Date(m.t).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</div>` : ''}<div class="zc-sys" role="note">${esc(m.x)} <small>${tm(m.t)}</small></div>`;
             return `${day ? `<div class="zc-day">${new Date(m.t).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}</div>` : ''}<div class="zc-m ${m.me ? 'me' : ''}">${m.me ? '' : `<small class="zc-by">${esc(m.name)} · ${esc(m.role)}</small>`}<div class="zc-bub">${esc(m.x).replace(/\n/g, '<br>')}</div><small class="zc-t">${tm(m.t)}${m.me && i == lastMine && seenBy.length ? ' · Seen' : ''}</small></div>`;
           })
           .join('')
@@ -154,10 +155,13 @@
     /* three parts, each replaced only when its own content changes: the box you type in is never rebuilt
        while you type (rebuilding it every refresh took the focus away and cut sentences off) */
     const key = C.k + ':' + C.id;
-    if (p.dataset.key != key || !p.querySelector('.zc-msgs')) {
+    if (p.dataset.key != key || !p.querySelector('.zc-msgs') || !p.querySelector('.zc-act')) {
       p.dataset.key = key;
-      p.innerHTML = '<div class="zc-h"></div><div class="zc-msgs" id="zc-msgs" aria-live="polite"></div><div class="zc-foot"></div>';
+      p.innerHTML = '<div class="zc-h"></div><div class="zc-act"></div><div class="zc-msgs" id="zc-msgs" aria-live="polite"></div><div class="zc-foot"></div>';
     }
+    const aEl = p.querySelector('.zc-act'),
+      actH = member && openNow && C.k == 'b' ? actCard(C.id) : '';
+    if (aEl.dataset.h != actH) (aEl.dataset.h = actH), (aEl.innerHTML = actH), (aEl.hidden = !actH);
     const hEl = p.querySelector('.zc-h'),
       mEl = p.querySelector('.zc-msgs'),
       fEl = p.querySelector('.zc-foot');
@@ -172,6 +176,35 @@
     if (scroll || atBottom) mEl.scrollTop = mEl.scrollHeight;
   }
 
+  /* a step the person can take from the chat when they are not where the trip is:
+       customer at "Items Loaded": authorize departure; customer at the drop-off stage: confirm from the driver's
+       photo; driver at the drop-off stage: send that photo. The server decides; this only offers the button. */
+  function actCard(id) {
+    const b = (S.bk || []).find(x => x.id == id);
+    if (!b || !S.me) return '';
+    const mine = S.me.em,
+      dn = ((S.users || []).find(u => u.em == b.drvUser) || {}).name || 'The driver',
+      dfn = esc(dn.split(' ')[0]),
+      d = b.dver || {};
+    if (b.cu == mine && b.st == 'Items Loaded' && !(b.ver && b.ver.pinOk))
+      return `<div class="zc-card"><b>${dfn} has loaded your items and is ready to leave</b><p>Not at the pickup? Authorize departure here instead of giving the Start PIN in person. You still check the cargo list before the trip starts.</p><button class="btn sm" data-zc="remote-start" data-id="${esc(id)}">Authorize departure</button></div>`;
+    const vv = b.ver || {};
+    if (b.st == 'Items Loaded' && vv.pinOk && !(vv.plate && vv.plate.match)) {
+      if (b.cu == mine)
+        return vv.platePh
+          ? `<div class="zc-card"><b>Check the vehicle</b><img class="zc-ph" src="${esc(vv.platePh.photo)}" alt="The vehicle with its plate"><p>Booked for you: <b>${esc(((S.vh || []).find(x => x.id == b.veh) || {}).plate || b.plate || '')}</b>. Confirm only if the photo shows this vehicle and plate.</p><button class="btn sm" data-a="vz-cplph" data-id="${esc(id)}">The photo shows this vehicle</button></div>`
+          : `<div class="zc-card"><b>Check the vehicle</b><p>Not at the pickup? Ask ${dfn} to send a photo of the vehicle with its plate; you can confirm it here.</p></div>`;
+      if (b.drvUser == mine)
+        return `<div class="zc-card"><b>The customer checks the plate</b><p>${vv.platePh ? 'Photo sent. Send a new one if needed.' : 'Not at the pickup? Send a photo of the vehicle with the plate visible.'}</p><div class="zc-cr"><input type="file" id="vz-pph" accept="image/*" capture="environment" aria-label="Photo of the vehicle with its plate"><button class="btn sm" data-a="vz-pph" data-id="${esc(id)}">Send photo</button></div></div>`;
+    }
+    if (b.cu == mine && b.st == 'Arrived at Destination' && !d.ok && !b.rn)
+      return d.ph
+        ? `<div class="zc-card"><b>${dfn} is at the drop-off</b><img class="zc-ph" src="${esc(d.ph.photo)}" alt="Your items at the drop-off"><p>Not there? Check the photo, then confirm the delivery. If something looks wrong, do not confirm: use Report a problem.</p><button class="btn sm" data-zc="remote-deliver" data-id="${esc(id)}">Confirm delivery</button></div>`
+        : `<div class="zc-card"><b>${dfn} is at the drop-off</b><p>Not there? Ask ${dfn} to send a photo of your items; you can then confirm the delivery here.</p></div>`;
+    if (b.drvUser == mine && b.st == 'Arrived at Destination' && !d.ok && !b.rn)
+      return `<div class="zc-card"><b>Customer not at the drop-off?</b><p>${d.ph ? 'Photo sent. Send a new one if needed.' : 'Send a photo of the items where you left them; the customer can then confirm the delivery remotely.'}</p><div class="zc-cr"><input type="file" id="zc-dph" accept="image/*" capture="environment" aria-label="Photo of the items at the drop-off"><button class="btn sm" data-zc="dphoto" data-id="${esc(id)}">Send photo</button></div></div>`;
+    return '';
+  }
   /* the round button with the unread count */
   function fab() {
     let b = document.getElementById('zc-fab');
@@ -233,6 +266,36 @@
   /* ---------- events ---------- */
   document.addEventListener(
     'click',
+    async e => {
+      const t = e.target.closest && e.target.closest('[data-zc="remote-start"],[data-zc="remote-deliver"],[data-zc="dphoto"]');
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const id = t.dataset.id,
+        k = t.dataset.zc;
+      const after = r => {
+        if (r && r.ok === false) toast(r.err);
+        else toast(k == 'remote-start' ? 'Departure authorized. The driver continues with the checks.' : k == 'remote-deliver' ? 'Delivery confirmed.' : 'Photo sent to the customer.');
+        render();
+        if (C.open) fetchMsgs().then(() => paint(true));
+      };
+      if (k == 'remote-start') {
+        if (!(await ZCONFIRM('Only do this if someone you trust handed over your items. The driver continues with the plate and the cargo list; you confirm the list before the trip starts.', { title: 'Authorize departure remotely', ok: 'Authorize departure', cancel: 'Not now', danger: false }))) return;
+        return after(await ZAPI.act('vRemoteStart', { id }));
+      }
+      if (k == 'remote-deliver') {
+        if (!(await ZCONFIRM('Confirm only if the photo shows all your items where you wanted them. After this the driver collects the balance.', { title: 'Confirm delivery remotely', ok: 'Confirm delivery', cancel: 'Not yet', danger: false }))) return;
+        return after(await ZAPI.act('dRemote', { id }));
+      }
+      const f = (document.getElementById('zc-dph') || {}).files;
+      if (!f || !f[0]) return toast('Take or choose a photo first.');
+      t.disabled = true;
+      img(f[0], async photo => after(await ZAPI.act('dPhoto', { id, photo })));
+    },
+    true
+  );
+  document.addEventListener(
+    'click',
     e => {
       const t = e.target.closest && e.target.closest('[data-zc]');
       if (!t || t.tagName == 'FORM') return;
@@ -292,7 +355,7 @@
 .zc-hd{display:flex;align-items:center;gap:8px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--bd,#e2e8f0);background:var(--zb-pri,#0f766e);color:#fff}
 .zc-ht{flex:1;min-width:0;display:flex;flex-direction:column}.zc-ht b{font-size:16px}.zc-ht small{opacity:.85;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zc-ib{border:0;background:rgba(255,255,255,.15);color:#fff;width:32px;height:32px;border-radius:50%;font-size:20px;line-height:1;cursor:pointer;margin:0;padding:0;flex:none}
-.zc-h,.zc-foot{flex:none}.zc-msgs{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--s2,#f8fafc)}
+.zc-h,.zc-foot,.zc-act{flex:none}.zc-act{padding:10px 12px 0;background:var(--s2,#f8fafc)}.zc-card{padding:12px;border:1px solid var(--ac,#0f766e);border-radius:12px;background:var(--s,#fff)}.zc-card b{display:block;font-size:14px}.zc-card p{margin:4px 0 8px;font-size:13px;color:var(--tx2,#334155)}.zc-ph{display:block;max-width:100%;max-height:160px;margin:8px 0 0;border-radius:8px;object-fit:cover}.zc-cr{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.zc-cr input{flex:1;min-width:0;font-size:13px}.zc-sys{align-self:center;max-width:90%;margin:4px 0;padding:6px 10px;border-radius:999px;background:var(--acs,#e8f4f2);color:var(--tx2,#334155);font-size:12.5px;text-align:center}.zc-sys small{color:var(--mu)}.zc-msgs{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--s2,#f8fafc)}
 .zc-day{align-self:center;font-size:11.5px;color:var(--tx2,#64748b);background:var(--s,#fff);border:1px solid var(--bd,#e2e8f0);border-radius:999px;padding:2px 10px;margin:6px 0}
 .zc-m{display:flex;flex-direction:column;align-items:flex-start;max-width:82%}.zc-m.me{align-self:flex-end;align-items:flex-end}
 .zc-by{font-size:11.5px;color:var(--tx2,#64748b);margin:0 0 2px 4px}

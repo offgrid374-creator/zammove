@@ -61,6 +61,9 @@
   const FR =
       /fragile|glass|mirror|\btv\b|television|fridge|refrigerator|aircon|appliance|ceramic|lamp|monitor|piano|artwork|china|vase|chandelier/i,
     HVR = /jewel|cash|laptop|\bsafe\b|vault|gold|camera|valuable|computer/i;
+  /* the picked item list when the booking has one (same as C.itemsOfBooking on the server), else the text */
+  const itemsOfB = b =>
+    b && Array.isArray(b.items) && b.items.length ? b.items.map(x => ({ n: x.n, q: x.q, dim: '', fr: !!x.fr || FR.test(x.n), hv: HVR.test(x.n) })) : parseItems(b && b.it);
   const parseItems = t =>
     String(t || '')
       .split(/[\n,;]+|\s+and\s+/i)
@@ -89,7 +92,7 @@
         };
       });
   const mk = b => {
-    const it = parseItems(b.it);
+    const it = itemsOfB(b);
     if (/fragile/i.test(b.si || '') && !it.some(x => x.fr))
       it.push({
         n: 'Items marked fragile in the instructions',
@@ -311,7 +314,7 @@
  ${v.items.map((x, i) => `<div class="vz-i"><label class="p-ck"><input type="checkbox" id="vz-it${i}" ${dv('vz-it' + i, c && c.items[i]) ? 'checked' : ''} ${L ? 'disabled' : ''}><span>${esc(x.n)}${x.gen ? '' : ' × ' + x.q}</span></label></div>${x.fr ? `<div class="vz-fr"><label class="p-ck"><input type="checkbox" id="vz-pd${i}" ${dv('vz-pd' + i, c && c.frag[i].pad) ? 'checked' : ''} ${L ? 'disabled' : ''}><span>Padded and protected</span></label><label class="p-ck"><input type="checkbox" id="vz-st${i}" ${dv('vz-st' + i, c && c.frag[i].strap) ? 'checked' : ''} ${L ? 'disabled' : ''}><span>Strapped</span></label></div>` : ''}`).join('')}
  ${v.hvAny ? `<label class="vz-l">Seal or ID reference <span class="mu">(optional, for high-value items)</span></label><input id="vz-sl" maxlength="60" value="${esc(dv('vz-sl', c ? c.seal : ''))}" ${L ? 'disabled' : ''}>` : ''}
  <label class="vz-l">Photo of loaded cargo or seal <span class="mu">(optional)</span></label><input id="vz-ph" type="file" accept="image/*" ${L ? 'disabled' : ''}>${c && c.photo ? `<img src="${c.photo}" alt="Loaded cargo" style="max-width:140px;border-radius:8px;margin-top:8px">` : ''}
- <label class="vz-l">Notes <span class="mu">(optional)</span></label><input id="vz-nt" maxlength="300" value="${esc(dv('vz-nt', c ? c.note : ''))}" ${L ? 'disabled' : ''}>
+ <label class="vz-l" for="vz-nt">Anything already damaged or different from the list? <span class="mu">(optional)</span></label><input id="vz-nt" maxlength="300" placeholder="e.g. scratch on the dining table, 2 extra boxes" value="${esc(dv('vz-nt', c ? c.note : ''))}" ${L ? 'disabled' : ''}>
  ${L ? '' : '<button class="btn o sm" style="margin-top:12px" data-a="vz-save">Save checklist</button>'}</div>`;
   };
   const authH = b => {
@@ -386,12 +389,12 @@
         });
       }
       body += `<div class="vz-g"><b>Your Start PIN</b>${v && v.pinOk ? `<p class="mu">Verified by the driver ${fmt(v.pinOk.t)}. The PIN is no longer valid.</p>` : p && r && !exp ? `<div class="vz-pin n" aria-label="Start PIN">${r.pin.split('').join(' ')}</div><p class="mu">Show this PIN or QR code to the driver. Expires in <b id="vz-cd" data-exp="${p.exp}" class="n">${Math.floor(Math.max(0, p.exp - Date.now()) / 6e4)}:${String(Math.floor(Math.max(0, p.exp - Date.now()) / 1e3) % 60).padStart(2, '0')}</b>.</p><div class="vz-qr">${qr('ZM1.' + b.id + '.' + r.tok)}</div><button class="btn o sm" data-a="vz-pin">Generate a new PIN</button>` : `<p class="mu">${exp ? 'Your PIN expired.' : 'Your PIN is hidden in this new session.'}</p><button class="btn sm" data-a="vz-pin">${exp ? 'Request a new PIN' : 'Show a new PIN'}</button>`}</div>
-  ${v ? manifestH(b) + (v.chk ? `<div class="vz-g"><b>Driver checklist</b><div class="vz-i"><span>Pieces loaded</span><span class="n">${v.chk.count ?? '—'} of ${mc(b)}</span></div>${v.chk.seal ? `<div class="vz-i"><span>Seal reference</span><span class="n">${esc(v.chk.seal)}</span></div>` : ''}</div>` : '<p class="mu">Waiting for the driver to complete the cargo checklist.</p>') + `<div class="vz-g"><b>Your confirmation</b>${v.cconf ? `<p class="mu">Confirmed ${fmt(v.cconf.t)}.</p>` : v.exc ? `<p class="mu">Waived by an administrator.</p>` : `<label class="p-ck"><input type="checkbox" id="vz-rv" ${dv('vz-rv') ? 'checked' : ''}><span>I reviewed the checklist. The recorded items match what is being transported.</span></label><button class="btn sm" style="margin-top:10px" data-a="vz-cconf" ${v.chk && v.chk.done && v.pinOk ? '' : 'disabled'}>Confirm cargo</button>`}</div>` + discH(b, 0) + reportH(b) : ''}`;
+  ${v ? manifestH(b) + (v.chk ? `<div class="vz-g"><b>Driver checklist</b><div class="vz-i"><span>Pieces loaded</span><span class="n">${v.chk.count ?? '—'} of ${mc(b)}</span></div>${v.chk.seal ? `<div class="vz-i"><span>Seal reference</span><span class="n">${esc(v.chk.seal)}</span></div>` : ''}${v.chk.note ? `<div class="vz-noted" role="note"><b>Already damaged or different, noted by the driver</b><span>${esc(v.chk.note)}</span></div>` : ''}</div>` : '<p class="mu">Waiting for the driver to complete the cargo checklist.</p>') + `<div class="vz-g"><b>Your confirmation</b>${v.cconf ? `<p class="mu">Confirmed ${fmt(v.cconf.t)}.</p>` : v.exc ? `<p class="mu">Waived by an administrator.</p>` : `<label class="p-ck"><input type="checkbox" id="vz-rv" ${dv('vz-rv') ? 'checked' : ''}><span>I reviewed the checklist. The recorded items match what is being transported.</span></label><button class="btn sm" style="margin-top:10px" data-a="vz-cconf" ${v.chk && v.chk.done && v.pinOk ? '' : 'disabled'}>Confirm cargo</button>`}</div>` + discH(b, 0) + reportH(b) : ''}`;
     } else if (mode == 'driver') {
       const r = vehRec(b) || {},
         d = drvOf(b);
       body += `<div class="vz-g"><b>1. Start PIN or QR</b>${v && v.pinOk ? `<p class="ok2">Verified ${fmt(v.pinOk.t)}.</p>` : `<div class="vz-f"><input id="vz-pi" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit PIN" value="${esc(dv('vz-pi'))}"><button class="btn sm" data-a="vz-ver" data-k="pin">Verify PIN</button></div><div class="vz-f"><input id="vz-qi" autocomplete="off" placeholder="Or paste the QR code text" value="${esc(dv('vz-qi'))}"><button class="btn o sm" data-a="vz-ver" data-k="qr">Verify QR</button></div>`}</div>
-  <div class="vz-g"><b>2. Vehicle</b><p class="mu">Assigned: ${esc(r.id || '—')} · ${r.real ? esc(r.v.brand + ' ' + r.v.model) : esc(d.c + ' ' + (MD[b.vid] || b.vn))}${r.approved && r.active ? '' : ' · <b>not approved</b>'}</p>${v && v.plate && v.plate.match ? `<p class="ok2">Plate ${esc(v.plate.entered)} matches.</p>` : `${v && v.plate ? `<p class="vz-e">Plate ${esc(v.plate.entered)} does not match. Departure is blocked.</p>` : ''}<div class="vz-f"><input id="vz-pl" autocomplete="off" placeholder="Plate number on the truck" value="${esc(dv('vz-pl'))}"><button class="btn sm" data-a="vz-plate">Verify plate</button></div>`}</div>
+  <div class="vz-g"><b>2. Vehicle</b><p class="mu">Assigned: ${esc(r.id || '—')} · ${r.real ? esc(r.v.brand + ' ' + r.v.model) : esc(d.c + ' ' + (MD[b.vid] || b.vn))}${r.approved && r.active ? '' : ' · <b>not approved</b>'}</p>${plateDrvH(b)}</div>
   ${v && v.pinOk && v.plate && v.plate.match ? `<div class="vz-g" style="border:0;padding:0">${manifestH(b)}</div>` + checkH(b) + `<div class="vz-g"><b>3. Driver confirmation</b>${v.dconf ? `<p class="ok2">Confirmed ${fmt(v.dconf.t)}. The assigned vehicle and checklist are correct.</p>` : `<button class="btn sm" data-a="vz-dconf" ${v.chk && v.chk.done ? '' : 'disabled'}>Confirm checklist and vehicle</button>`}</div>` + discH(b, 0) + reportH(b) + authH(b) : authH(b)}`;
     } else
       body += v
@@ -573,7 +576,7 @@
         .slice(0, 2)
         .join('')
         .toUpperCase(),
-    itemsOf = b => (b.ver && b.ver.items) || parseItems(b.it),
+    itemsOf = b => (b.ver && b.ver.items) || itemsOfB(b),
     piecesOf = b => (b.ver ? mc(b) : itemsOf(b).reduce((s, x) => s + (x.gen ? 0 : x.q), 0));
   const vehInfo = b => {
     const r = vehRec(b) || {},
@@ -586,6 +589,25 @@
       plate: plateOf(b),
       ok: !!(r.approved && r.active),
     };
+  };
+  /* the plate: checked by the customer (in person, or from the driver's photo when not at the pickup) */
+  const plateDrvH = b => {
+    const v = b.ver || {},
+      c = fn1(person(b.cu).name) || 'the customer';
+    if (v.plate && v.plate.match) return `<p class="ok2">${esc(c)} confirmed the plate${v.plate.via == 'photo' ? ' from your photo' : ''}.</p>`;
+    const open = (v.disc || []).some(x => x.status == 'open' && x.auto == 'plate');
+    return `${open ? '<p class="vz-e">The plate the customer read did not match twice. Departure is blocked and ZamMove was notified.</p>' : ''}<p class="mu">Waiting for ${esc(c)} to check the plate on your vehicle.</p><div class="vz-f"><label class="mu" style="font-size:13px">${esc(c)} not at the pickup? Send a photo of the vehicle with the plate visible${v.platePh ? ' (a photo was sent; send a new one if needed)' : ''}:</label><input type="file" id="vz-pph" accept="image/*" capture="environment"><button class="btn o sm" data-a="vz-pph" data-id="${esc(b.id)}">Send photo</button></div>`;
+  };
+  const plateCusH = b => {
+    const v = b.ver || {},
+      vi = vehInfo(b),
+      wrong = v.plate && !v.plate.match,
+      open = (v.disc || []).some(x => x.status == 'open' && x.auto == 'plate');
+    const what = `<div class="vzm-kv"><span>Vehicle booked for you</span><b>${esc([vi.color, vi.name].filter(Boolean).join(' ') || '—')}</b></div><div class="vzm-kv"><span>Plate</span><b class="n">${esc(vi.plate || '—')}</b></div>`;
+    if (v.plate && v.plate.match) return what + okBox('You confirmed the vehicle', v.plate.via == 'photo' ? 'From the driver’s photo.' : `Plate ${esc(v.plate.entered)} matches.`);
+    return `${what}${open ? '<div class="vzm-er">The plate did not match twice. Do not let your items leave. ZamMove was notified.</div>' : wrong ? `<div class="vzm-wait"><div><b>Plate ${esc(v.plate.entered)} does not match</b><span>Look at the plate on the vehicle again. A second mismatch is reported to ZamMove.</span></div></div>` : ''}<label class="vzm-l" for="vz-cpl">Type the plate you see on the vehicle at your door</label><div class="vzm-row"><input id="vz-cpl" class="vzm-plin" autocomplete="off" autocapitalize="characters" placeholder="e.g. ABC 1234"><button class="btn vzm-b" data-a="vz-cplate" data-id="${esc(b.id)}">Check plate</button></div>${
+      v.platePh ? `<p class="vzm-sub" style="margin-top:10px">Not at the pickup? The driver sent this photo:</p><img class="vzm-ph" src="${esc(v.platePh.photo)}" alt="The vehicle with its plate"><button class="btn o vzm-b" data-a="vz-cplph" data-id="${esc(b.id)}">The photo shows this vehicle</button>` : ''
+    }`;
   };
   /* the customer's PIN is issued as soon as the customer sees the verification */
   const ensurePin = b => {
@@ -674,19 +696,9 @@
           : `<label class="vzm-l" for="vz-pi">6-digit Start PIN</label><div class="vzm-row"><input id="vz-pi" class="vzm-pin n" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000" value="${esc(dv('vz-pi'))}"><button class="btn vzm-b" data-a="vz-ver" data-k="pin">Verify PIN</button></div>${!v ? `<p class="vzm-sub">No PIN yet: ask ${esc(cname)} to open the Track page in ZamMove.</p>` : ''}<details class="vzm-alt"><summary>${esc(cname)} shows a QR code instead?</summary><label class="vzm-l" for="vz-qi">Paste the QR code text</label><div class="vzm-row"><input id="vz-qi" autocomplete="off" placeholder="ZM1.…" value="${esc(dv('vz-qi'))}"><button class="btn o vzm-b" data-a="vz-ver" data-k="qr">Verify QR</button></div></details>`
       }${c.ph ? `<a class="vzm-call" href="tel:${esc(c.ph)}">Call ${esc(c.name)} · ${esc(c.ph)}</a>` : ''}</div>`;
     if (step == 1)
-      return `<div class="vzm-sec"><h3>Check the vehicle</h3><p class="vzm-lead">Confirm you are driving the vehicle assigned to this booking.</p><div class="vzm-card vzm-veh"><div><small>Assigned vehicle</small><b>${esc(vi.name || '—')}</b><span>${[vi.color, vi.year].filter(Boolean).map(esc).join(' · ')}</span></div><div class="vzm-plate n">${esc(vi.plate || '—')}</div></div>${
+      return `<div class="vzm-sec"><h3>Check the vehicle</h3><p class="vzm-lead">The customer checks the plate on your vehicle against the one booked for them.</p><div class="vzm-card vzm-veh"><div><small>Assigned vehicle</small><b>${esc(vi.name || '—')}</b><span>${[vi.color, vi.year].filter(Boolean).map(esc).join(' · ')}</span></div><div class="vzm-plate n">${esc(vi.plate || '—')}</div></div>${
         vi.ok ? '' : '<div class="vzm-er">This vehicle is not approved, active and available. Departure is blocked until an administrator reviews it.</div>'
-      }${
-        v && v.plate && v.plate.match
-          ? okBox(`Plate ${esc(v.plate.entered)} matches`, 'This is the assigned vehicle.')
-          : `${
-              (v && v.disc ? v.disc : []).some(x => x.status == 'open' && x.auto == 'plate')
-                ? `<div class="vzm-er">The plate did not match twice, so an administrator was notified. Enter the correct plate to clear it.</div>`
-                : v && v.plate
-                  ? `<div class="vzm-wait"><div><b>Plate ${esc(v.plate.entered)} does not match</b><span>Check the plate on the truck and enter it again. A second mismatch is reported to an administrator.</span></div></div>`
-                  : ''
-            }<label class="vzm-l" for="vz-pl">Type the plate number you see on the truck</label><div class="vzm-row"><input id="vz-pl" class="vzm-plin" autocomplete="off" autocapitalize="characters" placeholder="e.g. ABC 1234" value="${esc(dv('vz-pl'))}"><button class="btn vzm-b" data-a="vz-plate">Verify plate</button></div>`
-      }</div>`;
+      }${plateDrvH(b)}      }</div>`;
     if (step == 2) {
       const ch = v.chk,
         L = !!v.dconf;
@@ -706,7 +718,7 @@
         v.hvAny
           ? `<div><label class="vzm-l" for="vz-sl">Seal or ID reference <span class="mu">(high-value items)</span></label><input id="vz-sl" maxlength="60" value="${esc(dv('vz-sl', ch ? ch.seal : ''))}" ${L ? 'disabled' : ''}></div>`
           : ''
-      }<div><label class="vzm-l" for="vz-nt">Notes <span class="mu">(optional)</span></label><input id="vz-nt" maxlength="300" value="${esc(dv('vz-nt', ch ? ch.note : ''))}" ${L ? 'disabled' : ''}></div><div><label class="vzm-l" for="vz-ph">Photo of the loaded cargo <span class="mu">(optional)</span></label><input id="vz-ph" type="file" accept="image/*" ${L ? 'disabled' : ''}>${ch && ch.photo ? `<img class="vzm-ph" src="${ch.photo}" alt="Loaded cargo">` : ''}</div></div></div>${
+      }<div><label class="vzm-l" for="vz-nt">Anything already damaged or different from the list? <span class="mu">(optional)</span></label><input id="vz-nt" maxlength="300" placeholder="e.g. scratch on the dining table, 2 extra boxes" value="${esc(dv('vz-nt', ch ? ch.note : ''))}" ${L ? 'disabled' : ''}></div><div><label class="vzm-l" for="vz-ph">Photo of the loaded cargo <span class="mu">(optional)</span></label><input id="vz-ph" type="file" accept="image/*" ${L ? 'disabled' : ''}>${ch && ch.photo ? `<img class="vzm-ph" src="${ch.photo}" alt="Loaded cargo">` : ''}</div></div></div>${
         L ? '' : '<button class="btn o vzm-b" data-a="vz-save">Save checklist</button>'
       }<div class="vzm-conf">${
         v.dconf
@@ -739,26 +751,27 @@
       const p = v && v.pin,
         r = raw(b),
         exp = p && Date.now() > p.exp;
-      if (v && v.pinOk) return okBox('PIN verified by the driver', fmt(v.pinOk.t) + '. It is no longer valid.');
+      if (v && v.pinOk) return v.pinOk.via == 'remote' ? okBox('You authorized departure remotely', fmt(v.pinOk.t) + '. The driver continues with the checks.') : okBox('PIN verified by the driver', fmt(v.pinOk.t) + '. It is no longer valid.');
       if (p && r && !exp) {
         const left = Math.max(0, p.exp - Date.now());
         return `<div class="vzm-pinbox"><div class="vzm-digits n" aria-label="Start PIN">${r.pin.split('').join(' ')}</div><p class="vzm-sub">Expires in <b id="vz-cd" data-exp="${p.exp}" class="n">${Math.floor(left / 6e4)}:${String(Math.floor(left / 1e3) % 60).padStart(2, '0')}</b></p><div class="vzm-qr">${qr('ZM1.' + b.id + '.' + r.tok)}</div><button class="btn o sm" data-a="vz-pin">Generate a new PIN</button></div>`;
       }
       return `<div class="vzm-pinbox"><p class="vzm-sub">${exp ? 'Your PIN expired.' : 'Your PIN is hidden in this new session.'}</p><button class="btn vzm-b" data-a="vz-pin">${exp ? 'Request a new PIN' : 'Show a new PIN'}</button></div>`;
-    })()}</div>`;
-    const load = `<div class="vzm-card"><h3 class="vzm-h3"><i>2</i>Check what was loaded</h3><b class="vzm-cap">Booked items</b>${itemsList(b, ch)}${
+    })()}${v && v.pinOk ? '' : `<p class="vzm-sub" style="margin-top:10px">Not at the pickup? <button type="button" class="btn o sm" data-zc="remote-start" data-id="${esc(b.id)}">Authorize departure remotely</button></p>`}</div>`;
+    const veh = `<div class="vzm-card"><h3 class="vzm-h3"><i>2</i>Check the vehicle</h3>${plateCusH(b)}</div>`;
+    const load = `<div class="vzm-card"><h3 class="vzm-h3"><i>3</i>Check what was loaded</h3><b class="vzm-cap">Booked items</b>${itemsList(b, ch)}${
       ch
-        ? `<b class="vzm-cap">Driver’s checklist</b>${kv('Pieces loaded', `${ch.count ?? '—'} of ${piecesOf(b)}`)}${ch.seal ? kv('Seal reference', esc(ch.seal)) : ''}${ch.note ? kv('Driver’s note', esc(ch.note)) : ''}${okI(ch.photo) ? `<img class="vzm-ph" src="${ch.photo}" alt="Photo of the loaded cargo">` : ''}`
+        ? `<b class="vzm-cap">Driver’s checklist</b>${kv('Pieces loaded', `${ch.count ?? '—'} of ${piecesOf(b)}`)}${ch.seal ? kv('Seal reference', esc(ch.seal)) : ''}${ch.note ? `<div class="vz-noted" role="note"><b>Already damaged or different, noted by the driver</b><span>${esc(ch.note)}</span></div>` : ''}${okI(ch.photo) ? `<img class="vzm-ph" src="${ch.photo}" alt="Photo of the loaded cargo">` : ''}`
         : '<div class="vzm-wait"><span class="vzm-dots" aria-hidden="true"></span><div><b>Waiting for the driver</b><span>The checklist appears here when the driver saves it.</span></div></div>'
     }</div>`;
-    const conf = `<div class="vzm-card"><h3 class="vzm-h3"><i>3</i>Confirm your cargo</h3>${
+    const conf = `<div class="vzm-card"><h3 class="vzm-h3"><i>4</i>Confirm your cargo</h3>${
       v && v.cconf
         ? okBox('You confirmed the cargo', fmt(v.cconf.t) + '. The driver can now authorize departure.')
         : v && v.exc
           ? okBox('Confirmation waived', 'An administrator waived your confirmation.')
-          : `<label class="p-ck vzm-ck"><input type="checkbox" id="vz-rv" ${dv('vz-rv') ? 'checked' : ''}><span>I reviewed the checklist. The recorded items match what is being transported.</span></label><button class="btn vzm-b" data-a="vz-cconf" data-ready="${ready ? 1 : 0}" ${ready && dv('vz-rv') ? '' : 'disabled'}>Confirm cargo</button><p class="vzm-sub" id="vzm-cch">${ready ? 'Tick the box above to confirm.' : 'Available once the driver verifies your PIN and saves the checklist.'}</p>`
+          : `<label class="p-ck vzm-ck"><input type="checkbox" id="vz-rv" ${dv('vz-rv') ? 'checked' : ''}><span>I reviewed the checklist. The recorded items match what is being transported${ch && ch.note ? ', and I saw the driver’s note on existing damage or differences' : ''}.</span></label><button class="btn vzm-b" data-a="vz-cconf" data-ready="${ready ? 1 : 0}" ${ready && dv('vz-rv') ? '' : 'disabled'}>Confirm cargo</button><p class="vzm-sub" id="vzm-cch">${ready ? 'Tick the box above to confirm.' : 'Available once the driver verifies your PIN and saves the checklist.'}</p>`
     }</div>`;
-    return `${who}<div class="vzm-g2c">${pin}${load}</div>${conf}${discH(b, 0)}${reportH(b)}`;
+    return `${who}<div class="vzm-g2c">${pin}${veh}</div>${load}${conf}${discH(b, 0)}${reportH(b)}`;
   };
   const modalH = (b, mode) => {
     if (!b || !b.drv || b.st != 'Items Loaded' || (b.ver && b.ver.done) || !['customer', 'driver'].includes(mode) || viewOf(b) != mode) return '';
@@ -1164,4 +1177,48 @@
     return out;
   };
   render();
+  {
+    const c = document.createElement('style');
+    c.textContent = '.vz-noted{display:grid;gap:2px;margin:8px 0;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:14px}.vz-noted b{font-size:13px}';
+    document.head.appendChild(c);
+  }
+  document.addEventListener(
+    'click',
+    async e => {
+      const t = e.target.closest && e.target.closest('[data-a="vz-cplate"],[data-a="vz-cplph"],[data-a="vz-pph"]');
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const id = t.dataset.id,
+        a = t.dataset.a,
+        done = r => {
+          if (r && r.ok === false) toast(r.err);
+          else toast(a == 'vz-pph' ? 'Photo sent to the customer.' : 'Vehicle confirmed.');
+          render();
+          if (ZV.open) mountModal(true, true);
+        };
+      if (a == 'vz-cplate') return done(await ZAPI.act('vPlate', { id, input: ((document.getElementById('vz-cpl') || {}).value || '').trim() }));
+      if (a == 'vz-cplph') {
+        if (!(await ZCONFIRM('Confirm only if the photo shows the vehicle and plate booked for you.', { title: 'Confirm the vehicle', ok: 'Confirm vehicle', cancel: 'Not yet', danger: false }))) return;
+        return done(await ZAPI.act('vPlate', { id, fromPhoto: true }));
+      }
+      const f = (t.parentElement.querySelector('input[type="file"]') || document.getElementById('vz-pph') || {}).files;
+      if (!f || !f[0]) return toast('Take or choose a photo of the vehicle first.');
+      t.disabled = true;
+      img(f[0], async photo => done(await ZAPI.act('vPlatePhoto', { id, photo })));
+    },
+    true
+  );
+  document.addEventListener('keydown', e => {
+    if (e.key == 'Enter' && e.target && e.target.id == 'vz-cpl') {
+      e.preventDefault();
+      const b = document.querySelector('[data-a="vz-cplate"]');
+      if (b) b.click();
+    }
+  });
+  {
+    const c = document.createElement('style');
+    c.textContent = '.vzm-ph{display:block;max-width:100%;max-height:200px;margin:6px 0 8px;border-radius:10px;object-fit:cover}';
+    document.head.appendChild(c);
+  }
 })();

@@ -61,7 +61,7 @@ await act(D, 'step', { id: bid, to: 'Items Loaded', note: 'Sofa, 3 boxes, refrig
 const pin = (await act(C, 'vNewPin', { id: bid })).pin;
 await act(D, 'vVerify', { id: bid, kind: 'pin', input: pin });
 const plate = await D.evaluate(id => ZAPI.refresh().then(() => { const b = S.bk.find(x => x.id == id); return S.vh.find(v => v.id == b.veh).plate; }), bid);
-await act(D, 'vPlate', { id: bid, input: plate });
+await act(C, 'vPlate', { id: bid, input: plate }); // the customer checks the plate
 const items = await D.evaluate(id => ZAPI.refresh().then(() => S.bk.find(x => x.id == id).ver.items), bid);
 const sv = await act(D, 'vSave', { id: bid, count: 5, items: items.map(() => true), frag: items.map(x => (x.fr ? { pad: true, strap: true } : {})) });
 await act(D, 'vDriverConfirm', { id: bid }); await act(C, 'vCustomerConfirm', { id: bid, reviewed: true });

@@ -72,7 +72,7 @@ ok((await act(D, 'step', { id, to: 'Items Loaded', note: 'Sofa, 3 boxes, refrige
 const pin = (await act(C, 'vNewPin', { id })).pin;
 ok((await act(D, 'vVerify', { id, kind: 'pin', input: pin })).ok, 'start PIN verified');
 const plate = await D.evaluate(id => ZAPI.refresh().then(() => { const b = S.bk.find(x => x.id == id); return S.vh.find(v => v.id == b.veh).plate; }), id);
-ok((await act(D, 'vPlate', { id, input: plate })).ok, 'plate verified');
+ok((await act(C, 'vPlate', { id, input: plate })).ok, 'plate verified by the customer');
 const items = await D.evaluate(id => ZAPI.refresh().then(() => S.bk.find(x => x.id == id).ver.items), id);
 const sv = await act(D, 'vSave', { id, count: items.reduce((s, x) => s + (x.q || 1), 0), items: items.map(() => true), frag: items.map(x => (x.fr ? { pad: true, strap: true } : {})) });
 if (!sv.ok) { const n = +(sv.err.match(/lists (\d+)/) || [])[1]; if (n) await act(D, 'vSave', { id, count: n, items: items.map(() => true), frag: items.map(x => (x.fr ? { pad: true, strap: true } : {})) }); }

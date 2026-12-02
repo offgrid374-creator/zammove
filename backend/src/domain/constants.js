@@ -80,6 +80,9 @@ const DC = { ZAM10: 0.1, WELCOME: 0.05 },
   /* helpers (movers) the driver brings, at most this many per vehicle type; the mover fee goes to the driver */
   MOV_MAX = { tw: 1, pk: 2, l3: 3, cv: 4, w6: 6 },
   MOVER_MIN_AGE = 18, // a mover must be at least this old to be registered
+  /* movers enter customers' homes: a barangay clearance issued within this many days, and a valid ID by type and number */
+  MOVER_CLEAR_DAYS = 180,
+  ID_TYPES = ['PhilSys National ID', 'Driver’s license', 'UMID', 'Passport', 'Postal ID', 'Voter’s ID', 'PRC ID', 'SSS ID', 'Other government ID'],
   /* how much is being moved: the smallest vehicle type that fits (types in HV are ordered small to large) */
   SIZES = [
     { id: 'S', n: 'A few items (boxes, one appliance)', min: 'tw' },
@@ -341,7 +344,16 @@ const DOCS = {
     'NBI or police clearance',
     'Proof of address',
   ],
-  owner: ['Government-issued ID', 'Proof of address', 'Business permit (if any)'],
+  /* a person: ID, a selfie holding that ID (proves the uploader is the person on the ID), proof of address.
+     Applying as a business adds the business registration, the city permit and the BIR registration. */
+  owner: [
+    'Government-issued ID',
+    'Selfie holding your ID',
+    'Proof of address',
+    'DTI or SEC registration (business only)',
+    'Mayor’s or business permit (business only)',
+    'BIR Certificate of Registration, Form 2303 (business only)',
+  ],
 };
 const ICT = {
   start: ['Submitted'],
@@ -470,6 +482,15 @@ const kmBetween = (a, b) => {
   return A && B ? Math.max(1, Math.ceil(hv(A, B) * 1.3)) : 0;
 };
 
+/* the items picked from the booking form's list (frontend/shared/items.js): at most 60 rows, a name, a quantity,
+   fragile and "other" marks. The text in b.it stays the description everyone else reads. */
+const cleanItems = a =>
+  Array.isArray(a)
+    ? a
+        .slice(0, 60)
+        .map(x => ({ n: String((x && x.n) || '').trim().slice(0, 60), q: Math.max(1, Math.min(99, Math.round(+(x && x.q) || 1))), ...(x && x.fr ? { fr: true } : {}), ...(x && x.other ? { other: true } : {}) }))
+        .filter(x => x.n.length >= 2)
+    : [];
 /* cargo manifest parsing (pre-departure checklist) */
 const FR =
     /fragile|glass|mirror|\btv\b|television|fridge|refrigerator|aircon|appliance|ceramic|lamp|monitor|piano|artwork|china|vase|chandelier/i,
@@ -503,6 +524,8 @@ const parseItems = t =>
     });
 
 module.exports = {
+  MOVER_CLEAR_DAYS,
+  ID_TYPES,
   RT,
   TYPE_INFO,
   VT,
@@ -577,4 +600,10 @@ module.exports = {
   hv,
   kmBetween,
   parseItems,
+  cleanItems,
+  /* the manifest of a booking: the picked list when there is one (exact names, counts, fragile marks), else the text */
+  itemsOfBooking: b =>
+    b && Array.isArray(b.items) && b.items.length
+      ? b.items.map(x => ({ n: x.n, q: x.q, dim: '', fr: !!x.fr || FR.test(x.n), hv: HVR.test(x.n) }))
+      : parseItems(b && b.it),
 };

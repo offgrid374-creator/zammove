@@ -27,6 +27,10 @@ ok(await O.locator('#zp-hb').count() == 1 && await O.locator('#zp-hf').count() =
 await O.fill('#zp-hn', 'Pedro Cruz'); await O.fill('#zp-hp', '09171112222'); await O.fill('#zp-hb', '1995-05-05'); await O.fill('#zp-hx', '3');
 await O.locator('#zp-hf').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: await png(O, '#0f766e') });
 await O.locator('#zp-hi').setInputFiles({ name: 'id.png', mimeType: 'image/png', buffer: await png(O, '#b45309') });
+ok(await O.locator('#zp-ht').count() == 1 && await O.locator('#zp-hno').count() == 1 && await O.locator('#zp-hg').count() == 1 && await O.locator('#zp-hgd').count() == 1, 'the form asks for the ID type and number and the barangay clearance with its date');
+await O.selectOption('#zp-ht', 'PhilSys National ID'); await O.fill('#zp-hno', '1234-5678-9012');
+await O.locator('#zp-hg').setInputFiles({ name: 'brgy.png', mimeType: 'image/png', buffer: await png(O, '#2b5c94') });
+await O.fill('#zp-hgd', new Date(Date.now() + 8 * 36e5 - 5 * 864e5).toISOString().slice(0, 10));
 await O.locator('[data-a="zp-help"][data-x="add"]').click(); await sleep(1200);
 ok(/Agreed|agreed/.test(await O.innerText('.toast, #toast').catch(() => '')) || (await O.evaluate(() => ((S.users.find(u => u.em == S.me.em) || {}).helpers || []).length)) == 0, 'without the consent box ticked the server refuses');
 await O.locator('label.p-ck:has(#zp-hc)').click(); ok(await O.locator('#zp-hc').isChecked(), 'the consent box is ticked by tapping its text');
@@ -37,7 +41,7 @@ ok(L.length == 1 && L[0].st == 'Pending' && L[0].name == 'Pedro Cruz', 'the move
 ok(/Waiting for ZamMove/.test(await O.innerText('#app')), 'the owner’s list shows “Waiting for ZamMove”');
 await O.screenshot({ path: 'mv/owner-pending.png', fullPage: true });
 /* a child cannot be registered */
-const kid = await act(O, 'ownerHelper', { act: 'add', name: 'Too Young', ph: '09170001111', dob: day(-3650), idph: L[0].idph, photo: L[0].photo, consent: true });
+const kid = await act(O, 'ownerHelper', { act: 'add', name: 'Too Young', ph: '09170001111', dob: day(-3650), idType: 'Postal ID', idNo: 'PID-445566', idph: L[0].idph, photo: L[0].photo, brgy: L[0].brgy, brgyDate: L[0].brgyDate, consent: true });
 ok(!kid.ok && /at least 18/.test(kid.err), 'a 10-year-old is refused: ' + kid.err);
 
 /* ---- 3. a booking with one mover: pending movers cannot be named ---- */

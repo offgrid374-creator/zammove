@@ -77,6 +77,7 @@ module.exports = (S, h) => {
         tm: str(p.tm, 5),
         it: str(p.it, 500),
         si: str(p.si, 500),
+        ...(C.cleanItems(p.items).length ? { items: C.cleanItems(p.items) } : {}),
       };
       const mv = Math.round(+p.mv || 0),
         dc = str(p.dc, 20).toUpperCase();
@@ -612,6 +613,8 @@ module.exports = (S, h) => {
         old = b.tot;
       Object.assign(b, { pu, dr, it, km, kmBy: 'estimate', tot: pr.tot, bd: [v.base, pr.dist, pr.mov, pr.fee], disc: pr.disc, puC: C.coord(pu), drC: C.coord(dr) });
       delete b.min;
+      if (str(p.it, 500) && C.cleanItems(p.items).length) b.items = C.cleanItems(p.items);
+      else if (str(p.it, 500)) delete b.items; // the text changed without a list: the text is the description now
       (b.ev = b.ev || []).push({ t: now(), by: me.em, from: b.st, to: b.st, note: 'Addresses or items edited by the customer' });
       h.au(me.em, 'booking edited', { bk: b.id, from: old, to: b.tot });
       return ok({ tot: b.tot, was: old });
@@ -758,8 +761,8 @@ module.exports = (S, h) => {
       if (to == 'In Transit') return no('Departure is authorized through the pre-departure verification.');
       if (!C.DRIVER_STEPS.includes(to) || C.FLOW[C.FLOW.indexOf(to) - 1] !== b.st)
         return no('Invalid step: this booking is "' + b.st + '".');
-      if (to == 'Items Loaded' && !note)
-        return no('Describe the cargo loaded (items, count, condition) first.');
+      /* loading is one tap: what was loaded is checked item by item in the pre-departure checklist next,
+         where the driver also notes anything already damaged and the customer confirms it */
       /* documents were checked when the job was accepted, possibly weeks ago: check them again before leaving */
       if (to == 'On the Way to Pickup') {
         const v = h.vOf(b.veh),

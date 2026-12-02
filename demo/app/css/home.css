@@ -367,6 +367,7 @@ html[data-mode='dark'] .zh-now {
   background: rgba(15, 118, 110, 0.18);
 }
 .zh-now i {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 999px;

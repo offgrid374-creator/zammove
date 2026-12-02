@@ -52,7 +52,7 @@
     return out;
   };
   const step = (done, title, body = '', now = false) =>
-    `<div class="zh-st${done ? ' d' : now ? ' n' : ''}"><span class="zh-dot" aria-hidden="true">${done ? '✓' : ''}</span><div><b>${title}</b>${body ? `<div class="zh-b">${body}</div>` : ''}</div></div>`;
+    `<div class="zh-st${done ? ' d' : now ? ' n' : ''}"><span class="zho-dot" aria-hidden="true">${done ? '✓' : ''}</span><div><b>${title}</b>${body ? `<div class="zh-b">${body}</div>` : ''}</div></div>`;
   const locLine = (r, st, k, who) => {
     const x = (ho(r, st).loc || {})[k];
     if (!x) return `${who}: not shared yet`;
@@ -76,7 +76,7 @@
   const farBox = (r, st) => {
     const L = issues(r, st);
     if (!L.length) return '';
-    return `<div class="zh-warn"><b>Check the locations:</b> ${esc(L.join('. '))}.<br><span class="mu">Phone GPS can be off indoors. To continue anyway, give a reason (kept on the rental).</span><input id="zh-far-${st}-${esc(r.id)}" placeholder="e.g. Inside a covered garage, no GPS signal" style="width:100%;margin-top:6px"></div>`;
+    return `<div class="zho-warn"><b>Check the locations:</b> ${esc(L.join('. '))}.<br><span class="mu">Phone GPS can be off indoors. To continue anyway, give a reason (kept on the rental).</span><input id="zh-far-${st}-${esc(r.id)}" placeholder="e.g. Inside a covered garage, no GPS signal" style="width:100%;margin-top:6px"></div>`;
   };
   const photos = rec =>
     rec && rec.ph
@@ -309,6 +309,6 @@
     return out;
   };
   const css = document.createElement('style');
-  css.textContent = `.zh{margin-top:10px;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--s,#fff);min-width:0;max-width:100%;box-sizing:border-box}.zh-h{font-size:16px}.zh-st{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}.zh-st:first-of-type{border-top:0}.zh-dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--bd);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}.zh-st.d .zh-dot{background:var(--zb-pri,#0f766e);border-color:var(--zb-pri,#0f766e);color:#fff}.zh-st.n .zh-dot{border-color:var(--zb-pri,#0f766e)}.zh-st:not(.d):not(.n){opacity:.75}.zh-st>div{min-width:0;flex:1}.zh-b{font-size:14px;margin-top:4px}.zh-b .wsa{margin:6px 0 0}.zh-code{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px}.zh-qr{width:150px;height:150px;background:#fff;border-radius:8px;padding:4px;box-sizing:border-box}.zh-qr svg{width:100%;height:100%}.zh-code>div:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}.zh-code b{font-size:30px;letter-spacing:3px}.zh-warn{margin:6px 0;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;font-size:14px;color:#7c2d12}.zh-ph{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.zh-ph img{width:64px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--bd)}.zh-card{margin:12px 0;min-width:0;max-width:100%;box-sizing:border-box}`;
+  css.textContent = `.zh{margin-top:10px;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--s,#fff);min-width:0;max-width:100%;box-sizing:border-box}.zh-h{font-size:16px}.zh-st{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}.zh-st:first-of-type{border-top:0}.zho-dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--bd);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}.zh-st.d .zho-dot{background:var(--zb-pri,#0f766e);border-color:var(--zb-pri,#0f766e);color:#fff}.zh-st.n .zho-dot{border-color:var(--zb-pri,#0f766e)}.zh-st:not(.d):not(.n){opacity:.75}.zh-st>div{min-width:0;flex:1}.zh-b{font-size:14px;margin-top:4px}.zh-b .wsa{margin:6px 0 0}.zh-code{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px}.zh-qr{width:150px;height:150px;background:#fff;border-radius:8px;padding:4px;box-sizing:border-box}.zh-qr svg{width:100%;height:100%}.zh-code>div:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}.zh-code b{font-size:30px;letter-spacing:3px}.zho-warn{margin:6px 0;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;font-size:14px;color:#7c2d12}.zh-ph{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.zh-ph img{width:64px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--bd)}.zh-card{margin:12px 0;min-width:0;max-width:100%;box-sizing:border-box}`;
   document.head.appendChild(css);
 })();

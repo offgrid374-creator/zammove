@@ -37,6 +37,14 @@ module.exports = (S, h) => {
     } else if (!['Completed', 'Cancelled', 'Rejected'].includes(x.st)) return true;
     return Date.now() - endedAt(k, x) < AFTER_H * 36e5;
   };
+  /* a line from ZamMove in a conversation (a step taken remotely, a photo sent), not from a person */
+  h.chatSys = (k, id, text) => {
+    const x = thread(k, id);
+    if (!x) return;
+    x.chat = x.chat || { m: [], seen: {} };
+    x.chat.m.push({ id: rid('MS'), by: 'system', t: now(), x: str(text, MAX_LEN), sys: true });
+    if (x.chat.m.length > KEEP) x.chat.m.splice(0, x.chat.m.length - KEEP);
+  };
   const canRead = (me, k, x) => !!x && (members(k, x).includes(me.em) || h.isAdmin(me));
   const nameOf = em => ((h.U(em) || {}).name || 'Someone').split(' ')[0];
   /* "seen" is the id of the last message a person has read (timestamps can tie within a millisecond) */
@@ -83,7 +91,7 @@ module.exports = (S, h) => {
       open: isOpen(k, x),
       member: members(k, x).includes(me.em),
       total: ms.length,
-      msgs: ms.slice(from).map(m => ({ ...m, me: m.by == me.em, name: m.by == me.em ? 'You' : nameOf(m.by), role: m.sys ? '' : roleOf(k, x, m.by) })),
+      msgs: ms.slice(from).map(m => ({ ...m, me: m.by == me.em, name: m.sys ? 'ZamMove' : m.by == me.em ? 'You' : nameOf(m.by), role: m.sys ? '' : roleOf(k, x, m.by) })),
       /* how far the others have read: the index of their last read message */
       seen: Object.fromEntries(Object.entries((x.chat && x.chat.seen) || {}).filter(([e]) => e != me.em).map(([e, sid]) => [nameOf(e), ms.findIndex(m => m.id == sid)])),
       with: members(k, x).filter(e => e != me.em).map(e => ({ name: nameOf(e), role: roleOf(k, x, e) })),

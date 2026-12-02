@@ -17,13 +17,13 @@ const r = await p.evaluate(d => ZAPI.act('createBooking', { pu: 'Tetuan, Zamboan
 console.log('  server:', r.ok, r.field, r.err);
 ok(r.ok === false && r.field === 'it', 'the server names the field: ' + r.field);
 await sleep(900);
-ok(await p.locator('#it[aria-invalid="true"]').count() == 1, 'the items box is marked invalid (aria-invalid)');
-const msg = await p.locator('#zfe-it').textContent().catch(() => '');
+ok(await p.locator('#zit-search[aria-invalid="true"]').count() == 1, 'the item picker is marked invalid (aria-invalid)');
+const msg = await p.locator('#zfe-zit-search').textContent().catch(() => '');
 ok(/List the items/.test(msg), 'the message sits under that box: ' + msg.slice(0, 50));
-ok(await p.evaluate(() => document.activeElement && document.activeElement.id) == 'it', 'the focus moved to the items box');
+ok(await p.evaluate(() => document.activeElement && document.activeElement.id) == 'zit-search', 'the focus moved to the item picker');
 ok(await p.locator('#pu[aria-invalid]').count() == 0, 'the other boxes are not marked');
 await set('it', 'sofa, 3 boxes'); await sleep(200);
-ok(await p.locator('#it[aria-invalid]').count() == 0 && await p.locator('#zfe-it').count() == 0, 'editing the box clears the mark');
+ok(await p.locator('#zit-search[aria-invalid]').count() == 0 && await p.locator('#zfe-zit-search').count() == 0, 'changing the items clears the mark');
 /* drafts survive a reload (this tab) */
 await set('it', 'sofa, 3 boxes and a fridge'); await set('dr', 'Putik, Zamboanga City');
 await p.reload(); await sleep(1500);

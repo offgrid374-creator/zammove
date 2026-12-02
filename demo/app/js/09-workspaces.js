@@ -38,7 +38,14 @@
       'NBI or police clearance',
       'Proof of address',
     ],
-    owner: ['Government-issued ID', 'Proof of address', 'Business permit (if any)'],
+    owner: [
+      'Government-issued ID',
+      'Selfie holding your ID',
+      'Proof of address',
+      'DTI or SEC registration (business only)',
+      'Mayor’s or business permit (business only)',
+      'BIR Certificate of Registration, Form 2303 (business only)',
+    ],
   };
   const ST = [
     'Pending Review',
@@ -235,7 +242,15 @@
       lab = (t, req) => t + (req ? ' <span class="mu" aria-hidden="true">*</span>' : '');
     /* owner documents also asked for drivers (ID, proof of address): uploaded once when applying for both */
     const docField = (r, n, i) =>
-      `<div data-shared="${r == 'owner' && DOCS.driver.includes(n) ? 1 : ''}"><label for="w-d-${r}${i}">${lab(esc(n), !n.includes('(if any)'))}</label><input type="file" id="w-d-${r}${i}" accept="image/*"></div>`;
+      `<div data-shared="${r == 'owner' && DOCS.driver.includes(n) ? 1 : ''}"${n.includes('(business only)') ? ' data-apbiz="1"' : ''}><label for="w-d-${r}${i}">${lab(esc(n.replace(' (business only)', '')), !n.includes('(if any)'))}</label><input type="file" id="w-d-${r}${i}" accept="image/*"></div>`;
+    /* vehicle owner: who you are for tax and business, the first vehicle (if none yet), and the two consents */
+    const hasVeh = (S.vh || []).some(v => v.owner == u.em && v.approval != 'Rejected');
+    const ownerTop = `<span class="grp">About you as a vehicle owner</span><div class="wsf"><div><label for="w-tin">${lab('TIN (BIR Tax Identification Number)', 1)}</label><input id="w-tin" inputmode="numeric" autocomplete="off" placeholder="e.g. 123-456-789-000"></div></div><label class="p-ck" style="margin-top:8px"><input type="checkbox" id="w-biz"><span>I am applying as a registered business (sole proprietorship or company)</span></label><div class="wsf" data-apbiz="1"><div><label for="w-bzn">${lab('Registered business name', 1)}</label><input id="w-bzn" placeholder="As on the DTI or SEC registration"></div></div>`;
+    const ownerEnd = `${
+      hasVeh
+        ? ''
+        : `<span class="grp">Your first vehicle</span><p class="mu n" style="margin:0 0 8px">Register the vehicle you will offer. ZamMove reviews it together with your application; it can be approved once you are. You can add more vehicles later.</p>${vehFields('')}`
+    }<span class="grp">Agreements</span><label class="p-ck"><input type="checkbox" id="w-terms"><span>I accept the vehicle owner terms: ZamMove keeps its commission on each trip and rental; I keep my vehicles’ registration, insurance and franchise valid; I am responsible for their condition and for the drivers and movers I register.</span></label><label class="p-ck" style="margin-top:6px"><input type="checkbox" id="w-priv"><span>I agree that ZamMove keeps my ID, documents and vehicle papers to verify me and my vehicles, under the Data Privacy Act (RA 10173). Only ZamMove staff see them.</span></label>`;
     return `<h1>Apply for a role</h1><p class="mu">An administrator reviews every application, meets you for an interview and gives an orientation before activating a role. You can apply as a driver, a vehicle owner, or both at once (for example if you drive your own vehicle). Required documents can be changed by the company.</p>${msgH()}<div class="card" style="margin-top:12px"><span class="p-lb">Roles (choose one or both)</span><div class="wsa" style="margin-top:4px">${[
       ['driver', 'Driver'],
       ['owner', 'Vehicle Owner'],
@@ -247,7 +262,7 @@
       .join('')}</div>
  <p class="mu n" data-apnone style="margin:10px 0 0">Choose a role above to see what to fill in.</p>
  <div class="wsf" style="margin-top:16px"><div><label for="w-ph">${lab('Phone', 1)}</label><input id="w-ph" value="${esc(u.ph || '')}"></div><div><label for="w-ad">${lab('Address', 1)}</label><input id="w-ad" value="${esc(u.ad || '')}"></div><div data-apx="driver"><label for="w-lc">${lab('Driver’s license no.', 1)}</label><input id="w-lc"></div><div data-apx="driver"><label for="w-lx">${lab('License valid until', 1)}</label><input id="w-lx" type="date"></div><div data-apx="driver"><label for="w-cx">${lab('NBI/police clearance valid until', 1)}</label><input id="w-cx" type="date"></div></div>
- ${['driver', 'owner'].map(r => `<div data-aps="${r}"><span class="grp">${r == 'driver' ? 'Driver' : 'Vehicle Owner'} documents (photos)</span>${r == 'owner' ? '<p class="mu n" data-apnote style="margin:0 0 8px">Your Government-issued ID and Proof of address from the driver documents count for both roles.</p>' : ''}<div class="wsf">${DOCS[r].map((n, i) => docField(r, n, i)).join('')}</div></div>`).join('')}
+ ${['driver', 'owner'].map(r => `<div data-aps="${r}">${r == 'owner' ? ownerTop : ''}<span class="grp">${r == 'driver' ? 'Driver' : 'Vehicle Owner'} documents (photos)</span>${r == 'owner' ? '<p class="mu n" data-apnote style="margin:0 0 8px">Your Government-issued ID and Proof of address from the driver documents count for both roles.</p>' : ''}<div class="wsf">${DOCS[r].map((n, i) => docField(r, n, i)).join('')}</div>${r == 'owner' ? ownerEnd : ''}</div>`).join('')}
  <p class="mu n" style="margin:12px 0 0"><span aria-hidden="true">*</span> required</p>
  <div class="wsa"><button class="btn" data-a="w-apply">Submit application</button></div></div>`;
   };
@@ -260,6 +275,8 @@
     document.querySelectorAll('#app [data-aps]').forEach(el => show(el, on(el.dataset.aps)));
     document.querySelectorAll('#app [data-shared="1"]').forEach(el => show(el, !on('driver')));
     document.querySelectorAll('#app [data-apnote]').forEach(el => show(el, on('driver') && on('owner')));
+    document.querySelectorAll('#app [data-apbiz]').forEach(el => show(el, on('owner') && !!($('#w-biz') && $('#w-biz').checked)));
+    crSync();
     const none = ['driver', 'owner'].every(r => $('#w-r-' + r).disabled);
     document.querySelectorAll('#app [data-apnone]').forEach(el => {
       show(el, !on('driver') && !on('owner'));
@@ -296,7 +313,10 @@
     }
   };
   document.addEventListener('change', e => {
-    if (e.target && e.target.id && e.target.id.startsWith('w-r-')) syncApply();
+    if (e.target && e.target.id && (e.target.id.startsWith('w-r-') || e.target.id == 'w-biz')) syncApply();
+  });
+  document.addEventListener('input', e => {
+    if (e.target && e.target.id == 'w-vcr') crSync();
   });
   const status = () => {
     const u = cu(),
@@ -385,6 +405,11 @@
  }</div>`;
   };
   /* vehicle registration: approved owners and approved drivers (a driver becomes the owner on approval) */
+  /* the vehicle fields (ids w-v*, w-l*), shared by "Register a vehicle" and the owner application */
+  const vehFields = selfBox => {
+    const u = cu();
+    return `<div class="wsf"><div><label for="w-vt">Type</label><select id="w-vt"><optgroup label="Hauling (takes bookings with a driver)">${HV.map(h => `<option value="${h.id}">${h.n}</option>`).join('')}</optgroup><optgroup label="Rental only (passenger)">${((S.fleet || {}).RT || []).map(h => `<option value="${h.id}">${h.n}</option>`).join('')}</optgroup></select></div><div><label for="w-vs">Seats (incl. driver)</label><input id="w-vs" type="number" min="1" max="30" placeholder="e.g. 3"></div><div><label for="w-vtr">Transmission</label>${window.ZCAT ? ZCAT.listSel('w-vtr', 'trans', 'Manual') : '<select id="w-vtr"><option>Manual</option><option>Automatic</option></select>'}</div><div><label for="w-vfu">Fuel</label>${window.ZCAT ? ZCAT.listSel('w-vfu', 'fuels', 'Diesel') : '<select id="w-vfu"><option>Diesel</option><option>Gasoline</option><option>Electric</option><option>Hybrid</option></select>'}</div><div><label for="w-vb">Brand</label>${window.ZCAT ? ZCAT.brandSel('w-vb', '', true, 'w-vm') : '<input id="w-vb">'}</div><div><label for="w-vm">Model</label>${window.ZCAT ? ZCAT.modelSel('w-vm', '', '', 'w-vb') : '<input id="w-vm">'}</div><div><label for="w-vp">Plate number</label><input id="w-vp"></div><div><label for="w-vx">Registration expires</label><input id="w-vx" type="date"></div><div><label for="w-vc">Color (as on the OR/CR)</label>${window.ZCAT ? ZCAT.listSel('w-vc', 'colors', '', 'Choose a colour') : '<input id="w-vc" placeholder="e.g. White">'}</div><div><label for="w-vy">Model year</label><input id="w-vy" type="number" min="1990" placeholder="e.g. 2021"></div><div><label for="w-vd">Notes for customers (optional)</label><input id="w-vd" placeholder="e.g. tarpaulin cover, rope and straps included"></div><div><label for="w-vf">OR/CR document (photo)</label><input id="w-vf" type="file" accept="image/*"></div><div><label for="w-vcr">Registered owner on the CR</label><input id="w-vcr" value="${esc(u.name || '')}" placeholder="Exactly as on the CR"></div><div data-crauth hidden><label for="w-vau">Deed of sale or notarized authorization letter</label><input id="w-vau" type="file" accept="image/*"><p class="mu n" style="margin:4px 0 0">The CR is not in your name: show that you bought the vehicle or may offer it.</p></div></div><span class="grp">Photos of the vehicle</span><p class="mu n" style="margin:0 0 8px">Clear photos from four sides, with the plate visible on the front or back.</p><div class="wsf">${[['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side']].map(([k, l]) => `<div><label for="w-vph-${k}">${l}</label><input id="w-vph-${k}" type="file" accept="image/*"></div>`).join('')}</div><span class="grp">Load capacity</span><p class="mu n" style="margin:0 0 8px">Hauling vehicles only: the maximum load from the OR/CR, and the cargo bed size. Customers see these, and loads heavier than your limit are never sent to you.</p><div class="wsf"><div><label for="w-vkg">Maximum load (kg)</label><input id="w-vkg" type="number" min="100" inputmode="numeric" placeholder="e.g. 1500"></div><div><label for="w-vbl">Bed length (ft, optional)</label><input id="w-vbl" type="number" min="1" step="0.5" placeholder="e.g. 10"></div><div><label for="w-vbw">Bed width (ft, optional)</label><input id="w-vbw" type="number" min="1" step="0.5" placeholder="e.g. 5.5"></div><div><label for="w-vbh">Bed height (ft, 0 if open)</label><input id="w-vbh" type="number" min="0" step="0.5" placeholder="e.g. 5.5"></div></div><span class="grp">Legal documents</span><p class="mu n" style="margin:0 0 8px">Every vehicle needs CTPL insurance. Vans and trucks for hire also need an LTFRB franchise (CPC); 3-wheelers need the city tricycle franchise (MTOP); rental-only vehicles need neither. Upload a clear photo of each, so the admin can check the number and expiry.</p><div class="wsf"><div><label for="w-lins">CTPL insurance policy no.</label><input id="w-lins" placeholder="e.g. CTPL-2026-001234"></div><div><label for="w-linx">Insurance valid until</label><input id="w-linx" type="date"></div><div><label for="w-lind">Insurance photo</label><input id="w-lind" type="file" accept="image/*"></div><div><label for="w-lcpc">LTFRB franchise (CPC) no.</label><input id="w-lcpc" placeholder="e.g. 2024-09-01234"></div><div><label for="w-lcpx">Franchise valid until</label><input id="w-lcpx" type="date"></div><div><label for="w-lcpd">Franchise photo</label><input id="w-lcpd" type="file" accept="image/*"></div></div>${selfBox}`;
+  };
   const vehForm = (has, forDriver) => {
     const u = cu(),
       drv = okr(u, 'driver'),
@@ -395,8 +420,49 @@
     const note = okr(u, 'owner')
       ? ''
       : '<p class="mu n" style="margin:10px 0 0">When an administrator approves the vehicle, you also become a vehicle owner and get the Vehicle Owner workspace.</p>';
-    return `<details class="card" style="margin-top:12px" ${open ? 'open' : ''}><summary style="cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center">Register a vehicle</summary><div class="wsf"><div><label for="w-vt">Type</label><select id="w-vt"><optgroup label="Hauling (takes bookings with a driver)">${HV.map(h => `<option value="${h.id}">${h.n}</option>`).join('')}</optgroup><optgroup label="Rental only (passenger)">${((S.fleet || {}).RT || []).map(h => `<option value="${h.id}">${h.n}</option>`).join('')}</optgroup></select></div><div><label for="w-vs">Seats (incl. driver)</label><input id="w-vs" type="number" min="1" max="30" placeholder="e.g. 3"></div><div><label for="w-vtr">Transmission</label>${window.ZCAT ? ZCAT.listSel('w-vtr', 'trans', 'Manual') : '<select id="w-vtr"><option>Manual</option><option>Automatic</option></select>'}</div><div><label for="w-vfu">Fuel</label>${window.ZCAT ? ZCAT.listSel('w-vfu', 'fuels', 'Diesel') : '<select id="w-vfu"><option>Diesel</option><option>Gasoline</option><option>Electric</option><option>Hybrid</option></select>'}</div><div><label for="w-vb">Brand</label>${window.ZCAT ? ZCAT.brandSel('w-vb', '', true, 'w-vm') : '<input id="w-vb">'}</div><div><label for="w-vm">Model</label>${window.ZCAT ? ZCAT.modelSel('w-vm', '', '', 'w-vb') : '<input id="w-vm">'}</div><div><label for="w-vp">Plate number</label><input id="w-vp"></div><div><label for="w-vx">Registration expires</label><input id="w-vx" type="date"></div><div><label for="w-vc">Color (as on the OR/CR)</label>${window.ZCAT ? ZCAT.listSel('w-vc', 'colors', '', 'Choose a colour') : '<input id="w-vc" placeholder="e.g. White">'}</div><div><label for="w-vy">Model year</label><input id="w-vy" type="number" min="1990" placeholder="e.g. 2021"></div><div><label for="w-vd">Notes for customers (optional)</label><input id="w-vd" placeholder="e.g. tarpaulin cover, rope and straps included"></div><div><label for="w-vf">OR/CR document (photo)</label><input id="w-vf" type="file" accept="image/*"></div><div><label for="w-vi">Vehicle photo (optional)</label><input id="w-vi" type="file" accept="image/*"></div></div><span class="grp">Load capacity</span><p class="mu n" style="margin:0 0 8px">Hauling vehicles only: the maximum load from the OR/CR, and the cargo bed size. Customers see these, and loads heavier than your limit are never sent to you.</p><div class="wsf"><div><label for="w-vkg">Maximum load (kg)</label><input id="w-vkg" type="number" min="100" inputmode="numeric" placeholder="e.g. 1500"></div><div><label for="w-vbl">Bed length (ft, optional)</label><input id="w-vbl" type="number" min="1" step="0.5" placeholder="e.g. 10"></div><div><label for="w-vbw">Bed width (ft, optional)</label><input id="w-vbw" type="number" min="1" step="0.5" placeholder="e.g. 5.5"></div><div><label for="w-vbh">Bed height (ft, 0 if open)</label><input id="w-vbh" type="number" min="0" step="0.5" placeholder="e.g. 5.5"></div></div><span class="grp">Legal documents</span><p class="mu n" style="margin:0 0 8px">Every vehicle needs CTPL insurance. Vans and trucks for hire also need an LTFRB franchise (CPC); 3-wheelers need the city tricycle franchise (MTOP); rental-only vehicles need neither. Upload a clear photo of each, so the admin can check the number and expiry.</p><div class="wsf"><div><label for="w-lins">CTPL insurance policy no.</label><input id="w-lins" placeholder="e.g. CTPL-2026-001234"></div><div><label for="w-linx">Insurance valid until</label><input id="w-linx" type="date"></div><div><label for="w-lind">Insurance photo</label><input id="w-lind" type="file" accept="image/*"></div><div><label for="w-lcpc">LTFRB franchise (CPC) no.</label><input id="w-lcpc" placeholder="e.g. 2024-09-01234"></div><div><label for="w-lcpx">Franchise valid until</label><input id="w-lcpx" type="date"></div><div><label for="w-lcpd">Franchise photo</label><input id="w-lcpd" type="file" accept="image/*"></div></div>${selfBox}<div class="wsa"><button class="btn" data-a="w-vadd">Submit for admin verification</button></div>${note}</details>`;
+    return `<details class="card" style="margin-top:12px" ${open ? 'open' : ''}><summary style="cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center">Register a vehicle</summary>${vehFields(selfBox)}<div class="wsa"><button class="btn" data-a="w-vadd">Submit for admin verification</button></div>${note}</details>`;
   };
+  const nameParts = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).filter(y => y.length > 1);
+  const sameName = (a, b) => {
+    const A = nameParts(a),
+      B = nameParts(b);
+    return !!A.length && !!B.length && (A.every(x => B.includes(x)) || B.every(x => A.includes(x)));
+  };
+  function crSync() {
+    const i = $('#w-vcr'),
+      box = document.querySelector('#app [data-crauth]');
+    if (i && box) box.hidden = !i.value.trim() || sameName((cu() || {}).name, i.value);
+  }
+  /* what the vehicle fields hold, for the server */
+  const vehPayload = async () => ({
+    type: val('w-vt'),
+    brand: window.ZCAT ? ZCAT.val('w-vb') : val('w-vb'),
+    model: window.ZCAT ? ZCAT.val('w-vm') : val('w-vm'),
+    catReq: window.ZCAT ? ZCAT.isOther('w-vb', 'w-vm') : false,
+    plate: val('w-vp'),
+    regExp: val('w-vx'),
+    desc: val('w-vd'),
+    color: val('w-vc'),
+    year: val('w-vy'),
+    doc: await pimg('w-vf'),
+    crName: val('w-vcr'),
+    authDoc: await pimg('w-vau'),
+    vph: { front: await pimg('w-vph-front'), back: await pimg('w-vph-back'), left: await pimg('w-vph-left'), right: await pimg('w-vph-right') },
+    seats: val('w-vs'),
+    trans: val('w-vtr'),
+    fuel: val('w-vfu'),
+    self: !!($('#w-vself') && $('#w-vself').checked),
+    ins: val('w-lins'),
+    insExp: val('w-linx'),
+    insDoc: await pimg('w-lind'),
+    cpc: val('w-lcpc'),
+    cpcExp: val('w-lcpx'),
+    cpcDoc: await pimg('w-lcpd'),
+    kg: val('w-vkg'),
+    bedL: val('w-vbl'),
+    bedW: val('w-vbw'),
+    bedH: val('w-vbh'),
+  });
   /* the franchise a hauling type needs: LTFRB (CPC) for vans and trucks, the city's MTOP for 3-wheelers */
   const isMtop = t => (HV.find(x => x.id == t) || {}).fr == 'mtop';
   const frN = t => (isMtop(t) ? 'Tricycle franchise (MTOP)' : 'LTFRB franchise'),
@@ -620,6 +686,16 @@
           licExp: val('w-lx'),
           clrExp: val('w-cx'),
           docs,
+          ...(roles.includes('owner')
+            ? {
+                tin: val('w-tin'),
+                biz: !!($('#w-biz') && $('#w-biz').checked),
+                bizName: val('w-bzn'),
+                terms: !!($('#w-terms') && $('#w-terms').checked),
+                privacy: !!($('#w-priv') && $('#w-priv').checked),
+                ...($('#w-vt') ? { veh: await vehPayload() } : {}),
+              }
+            : {}),
         });
         if (r.ok) apDraft = null;
         return fin(
@@ -660,33 +736,7 @@
       if (a == 'w-dec') return fin(API.decline(me, d.id), 'Booking declined.');
       if (a == 'w-vadd')
         return fin(
-          API.addVehicle(me, {
-            type: val('w-vt'),
-            brand: window.ZCAT ? ZCAT.val('w-vb') : val('w-vb'),
-            model: window.ZCAT ? ZCAT.val('w-vm') : val('w-vm'),
-            catReq: window.ZCAT ? ZCAT.isOther('w-vb', 'w-vm') : false,
-            plate: val('w-vp'),
-            regExp: val('w-vx'),
-            desc: val('w-vd'),
-            color: val('w-vc'),
-            year: val('w-vy'),
-            doc: await pimg('w-vf'),
-            photo: await pimg('w-vi'),
-            seats: val('w-vs'),
-            trans: val('w-vtr'),
-            fuel: val('w-vfu'),
-            self: !!($('#w-vself') && $('#w-vself').checked),
-            ins: val('w-lins'),
-            insExp: val('w-linx'),
-            insDoc: await pimg('w-lind'),
-            cpc: val('w-lcpc'),
-            cpcExp: val('w-lcpx'),
-            cpcDoc: await pimg('w-lcpd'),
-            kg: val('w-vkg'),
-            bedL: val('w-vbl'),
-            bedW: val('w-vbw'),
-            bedH: val('w-vbh'),
-          }).then(r => {
+          API.addVehicle(me, await vehPayload()).then(r => {
             if (r.ok && r.ownerOnApproval)
               r = { ...r, _m: 'Vehicle submitted. When an administrator approves it, you also become its owner.' };
             return r;
@@ -971,7 +1021,7 @@
         : s == 'Awaiting Down Payment'
           ? pf('down')
           : s == 'Down Payment Confirmed'
-            ? nt('Cargo loaded: items, count, condition') + go('Items Loaded', 'Cargo loaded')
+            ? '<p class="mu" style="margin:0 0 8px">When everything is on the vehicle, tap Done loading. You check each item in the cargo checklist next.</p>' + go('Items Loaded', 'Done loading')
             : s == 'Items Loaded'
               ? b.id == (tripOf(me()).find(x => x.st == 'Items Loaded') || {}).id &&
                 window.ZMVER &&

@@ -457,6 +457,7 @@ module.exports = function makeHelpers(S) {
       }
     });
     if (h.sweepRentals && h.sweepRentals()) ch = 1;
+    if (h.sweepAssignments && h.sweepAssignments()) ch = 1;
     if (h.sweepDrafts && h.sweepDrafts()) ch = 1;
     return ch;
   };

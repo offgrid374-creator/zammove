@@ -33,6 +33,7 @@ await C.click(`[data-a="zb-pm"][data-id="${b.id}"][data-m="gcash"]`); await slee
 ok((await C.getAttribute('#pg' + b.id, 'readonly')) !== null && +(await C.inputValue('#pg' + b.id)) == due, 'GCash: the full amount, with a reference field');
 await C.click(`[data-a="zb-pm"][data-id="${b.id}"][data-m="both"]`); await sleep(500);
 await C.fill('#pg' + b.id, '500');
+ok(await C.evaluate(() => [...document.querySelectorAll('.zb-peso')].every(x => { const s = x.querySelector('span').getBoundingClientRect(), i = x.querySelector('input'); return i.getBoundingClientRect().left + parseFloat(getComputedStyle(i).paddingLeft) >= s.right + 2; })), 'the ₱ sign never covers the amount');
 const split = await C.innerText('#zb-split-' + b.id);
 const rest = Math.round((due - 500) * 100) / 100;
 ok(split.includes(rest.toLocaleString('en-PH', { minimumFractionDigits: 2 })), 'Cash + GCash: the cash part updates live: ' + split);

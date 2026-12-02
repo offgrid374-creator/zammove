@@ -128,7 +128,7 @@
       ? `<div class="tw-mt-3 tw-flex tw-flex-wrap tw-gap-2 tw-text-xs">${[
           ['Driver’s share', t.pct + '%'],
           ['Fuel', t.fuel],
-          ['Notice', t.notice + ' days'],
+          ['Notice period', t.notice + ' days'],
           ['Starts', fmt(t.start)],
         ]
           .map(
@@ -141,7 +141,7 @@
     `<div class="tw-grid tw-gap-4 sm:tw-grid-cols-2 lg:tw-grid-cols-4">
 ${field(pre + '-pct', 'Driver’s share (%)', `<input id="${pre}-pct" type="number" min="10" max="90" value="30" class="${inputCls}">`)}
 ${field(pre + '-fuel', 'Fuel paid by', `<select id="${pre}-fuel" class="${inputCls}"><option>Owner</option><option>Driver</option><option>Shared</option></select>`)}
-${field(pre + '-notice', 'Notice to end (days)', `<input id="${pre}-notice" type="number" min="1" max="30" value="7" class="${inputCls}">`)}
+${field(pre + '-notice', 'Notice period before ending (days)', `<input id="${pre}-notice" type="number" min="1" max="30" value="7" class="${inputCls}"><span class="tw-mt-1 tw-block tw-text-xs tw-text-slate-500">Either of you must give this many days’ notice before the assignment ends. The driver keeps driving until then.</span>`)}
 ${field(pre + '-start', 'Start date', `<input id="${pre}-start" type="date" min="${today()}" value="${today()}" class="${inputCls}">`)}</div>`;
   const termsVal = pre => ({
     pct: val(pre + '-pct'),
@@ -198,7 +198,18 @@ ${field(pre + '-start', 'Start date', `<input id="${pre}-start" type="date" min=
       (OPEN.includes(a.st) || a.st == 'Active') &&
       !(role == 'dr' && a.st == 'Awaiting Driver') &&
       (role == 'ad' || role == 'dr' || role == 'ow');
-    const end = canEnd
+    /* an active assignment ends after the agreement's notice period; at once only for ZamMove or by agreement */
+    const days = +((a.ag && a.ag.terms && a.ag.terms.notice) || (a.terms && a.terms.notice)) || 7,
+      until = new Date(Date.now() + 8 * 36e5 + days * 864e5).toISOString().slice(0, 10),
+      meEm = (S.me || {}).em,
+      giver = a.end && (((S.users || []).find(u => u.em == a.end.by) || {}).name || a.end.by);
+    const notice =
+      a.st == 'Active' && a.end
+        ? `<div class="tw-mt-3 tw-rounded-xl tw-bg-amber-50 tw-p-3 tw-text-sm tw-text-amber-900 tw-ring-1 tw-ring-amber-200" role="status"><b>Ending on ${fmt(a.end.at)}</b> · ${esc(giver)} gave notice on ${fmt(a.end.t)}: ${esc(a.end.reason)}. The driver keeps driving until then.<div class="tw-mt-2 tw-flex tw-flex-wrap tw-gap-2">${a.end.by == meEm ? btn('zdr-endx', 'Withdraw notice', id, 'outline') : ''}${a.end.by != meEm && role != 'ad' ? btn('zdr-agree', 'Agree to end now', id, 'outline') : ''}${role == 'ad' ? `<input id="zdr-end-${esc(id)}" placeholder="Reason to end at once" class="tw-min-h-[40px] tw-flex-1 tw-text-sm" style="min-width:200px">${btn('zdr-endnow', 'End now (serious breach)', id, 'danger')}` : ''}</div></div>`
+        : '';
+    const end = a.st == 'Active' && a.end ? notice : canEnd && a.st == 'Active'
+      ? `<details class="tw-mt-3"><summary class="tw-cursor-pointer tw-text-sm tw-font-medium tw-text-slate-500 hover:tw-text-slate-800">End this assignment</summary><p class="tw-m-0 tw-mt-2 tw-text-sm tw-text-slate-600">The agreement has a ${days}-day notice period. If you give notice today, the assignment ends on <b>${fmt(until)}</b> and the driver keeps driving until then. Either of you can agree to end it sooner.</p><div class="tw-mt-2 tw-flex tw-flex-wrap tw-gap-2"><input id="zdr-end-${esc(id)}" placeholder="Reason (at least 10 characters)" class="tw-min-h-[40px] tw-flex-1 tw-text-sm" style="min-width:220px">${btn('zdr-end', 'Give notice', id, 'danger')}${role == 'ad' ? btn('zdr-endnow', 'End now (serious breach)', id, 'danger') : ''}</div></details>`
+      : canEnd
       ? `<details class="tw-mt-3"><summary class="tw-cursor-pointer tw-text-sm tw-font-medium tw-text-slate-500 hover:tw-text-slate-800">${a.st == 'Active' ? 'End this assignment' : 'Cancel this request'}</summary><div class="tw-mt-2 tw-flex tw-flex-wrap tw-gap-2"><input id="zdr-end-${esc(id)}" placeholder="${a.st == 'Active' ? 'Reason (the agreement’s notice period applies)' : 'Reason'}" class="tw-min-h-[40px] tw-flex-1 tw-text-sm" style="min-width:220px">${btn('zdr-end', a.st == 'Active' ? 'End assignment' : 'Cancel request', id, 'danger')}</div></details>`
       : '';
     const last = (a.hist || []).slice(-1)[0] || {};
@@ -356,7 +367,7 @@ ${closed.length ? `<details class="tw-mt-6"><summary class="tw-cursor-pointer tw
       ['Driver’s share of trip earnings', `<b>${esc(T.pct)}%</b> (after ZamMove’s service share)`],
       ['Fuel paid by', esc(T.fuel)],
     ])}${kv([
-      ['Notice to end', esc(T.notice) + ' days'],
+      ['Notice period before ending', esc(T.notice) + ' days'],
       ['Start date', esc(fmt(T.start))],
     ])}</div>
 <h3>4. Terms and conditions</h3><ol class="ct-cl">${T.clauses.map(c => `<li><b>${esc(c.t)}.</b> ${esc(c.x)}</li>`).join('')}</ol>
@@ -517,7 +528,16 @@ ${closed.length ? `<details class="tw-mt-6"><summary class="tw-cursor-pointer tw
           'Offer declined'
         );
       if (a == 'zdr-activate') return after(ZAPI.act('assignActivate', { id }), 'Assignment activated');
-      if (a == 'zdr-end') return after(ZAPI.act('assignEnd', { id, reason: val('zdr-end-' + id) }), 'Done');
+      if (a == 'zdr-end') return after(ZAPI.act('assignEnd', { id, reason: val('zdr-end-' + id) }), 'Notice given');
+      if (a == 'zdr-endx') return after(ZAPI.act('assignEndCancel', { id }), 'Notice withdrawn. The assignment continues.');
+      if (a == 'zdr-agree') {
+        if (!(await ZCONFIRM('End this assignment now instead of waiting for the notice period?', { title: 'Agree to end now', ok: 'End now', cancel: 'Keep the notice' }))) return;
+        return after(ZAPI.act('assignEnd', { id, now: true }), 'Assignment ended');
+      }
+      if (a == 'zdr-endnow') {
+        if (!(await ZCONFIRM('End this assignment at once, without the notice period? Use this only for a serious breach.', { title: 'End now', ok: 'End now' }))) return;
+        return after(ZAPI.act('assignEnd', { id, reason: val('zdr-end-' + id), now: true }), 'Assignment ended');
+      }
       if (a == 'zdr-open') return openDoc(id);
       if (a == 'zdr-print') return printDoc(id);
       if (a == 'zdr-sign') {

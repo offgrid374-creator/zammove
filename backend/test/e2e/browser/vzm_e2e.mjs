@@ -71,7 +71,10 @@ ok(await D.evaluate(id => ZAPI.refresh().then(() => !!S.bk.find(x => x.id == id)
 ok(/Ask|Check the vehicle/.test(await D.innerText('#vzm')) && /Check the vehicle/.test(await D.innerText('#vzm')), 'DRIVER: moved on to step 2 by itself');
 const plate = await D.evaluate(id => { const b = S.bk.find(x => x.id == id); return S.vh.find(v => v.id == b.veh).plate; }, id);
 ok((await D.innerText('.vzm-plate')).includes(plate), 'DRIVER: the assigned plate is shown big');
-await D.fill('#vz-pl', plate); await D.keyboard.press('Enter'); await sleep(1500);
+ok(/Waiting for .* to check the plate/.test(await D.innerText('#vzm')), 'DRIVER: waits for the customer to check the plate');
+const cplate = async val => { await C.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(800); if (!(await C.locator('#vz-cpl').isVisible().catch(() => false))) { const o = C.locator('[data-a="vz-open"]:visible').first(); if (await o.count()) { await o.click(); await sleep(900); } } await C.fill('#vz-cpl', val); await C.click('[data-a="vz-cplate"]'); await sleep(1400); };
+await cplate(plate); // the customer types the plate they see
+await D.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1500);
 ok(/Cargo checklist/.test(await D.innerText('#vzm')), 'DRIVER: moved on to the cargo checklist');
 ok(await D.locator('[data-a="vz-dconf"]').isDisabled(), 'DRIVER: confirm stays disabled until the checklist is saved');
 await shot(D, '4-driver-cargo');

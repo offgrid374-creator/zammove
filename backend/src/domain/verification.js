@@ -16,7 +16,7 @@ module.exports = (S, h) => {
   const find = id => S.bk.find(x => x.id == id);
 
   const mk = b => {
-    const it = C.parseItems(b.it);
+    const it = C.itemsOfBooking(b);
     if (/fragile/i.test(b.si || '') && !it.some(x => x.fr))
       it.push({
         n: 'Items marked fragile in the instructions',
@@ -225,9 +225,11 @@ module.exports = (S, h) => {
       log(b, me, 'start code verified', { via: v.pinOk.via });
       return ok();
     },
+    /* the plate is checked by the customer, who does not control the vehicle: in person (typing what they see on
+       it) or, when not at the pickup, from the driver's photo of the vehicle with its plate */
     vPlate(me, p) {
       const b = find(p.id);
-      if (!isDrv(me, b)) return no(D_ERR);
+      if (!isCus(me, b)) return no('Only the customer checks the plate: they look at the vehicle at their door.');
       const e = stage(b);
       if (e) return no(e);
       const v = vv(b);
@@ -236,32 +238,57 @@ module.exports = (S, h) => {
         return no(
           'The assigned vehicle is not approved, active and available. An administrator must review it.'
         );
-      if (!norm(p.input)) return no('Enter the plate number on the truck.');
-      const r = vehRec(b),
-        m = norm(p.input) == norm(r.plate);
-      v.plate = { entered: norm(p.input), match: m, t: now(), by: actorId(me, b), vehicle: r.id };
+      const r = vehRec(b);
+      if (p.fromPhoto) {
+        if (!v.platePh) return no('The driver has not sent a photo of the vehicle yet.');
+        v.plate = { entered: norm(r.plate), match: true, t: now(), by: me.em, vehicle: r.id, via: 'photo' };
+        v.plateMiss = [];
+        log(b, me, 'vehicle checked from the photo', { vehicle: r.id });
+        autoResolve(b, 'plate', 'Resolved: the customer confirmed the vehicle from the driver’s photo.');
+        if (h.chatSys) h.chatSys('b', b.id, 'The customer confirmed the vehicle from the photo.');
+        return ok();
+      }
+      if (!norm(p.input)) return no('Type the plate number you see on the vehicle.');
+      const m = norm(p.input) == norm(r.plate);
+      v.plate = { entered: norm(p.input), match: m, t: now(), by: me.em, vehicle: r.id, via: 'in person' };
       log(b, me, 'vehicle check', { match: m, vehicle: r.id, plate: v.plate.entered });
       if (m) {
         /* the right plate: a mismatch reported earlier was a typo, so it closes by itself */
         v.plateMiss = [];
-        autoResolve(b, 'plate', 'Resolved automatically: the driver then entered the correct plate (' + v.plate.entered + ').');
+        autoResolve(b, 'plate', 'Resolved automatically: the customer then entered the correct plate (' + v.plate.entered + ').');
         return ok();
       }
       /* one wrong entry is treated as a typo; a second one is reported to an administrator */
       v.plateMiss = [...(v.plateMiss || []), v.plate.entered];
       if (v.plateMiss.length < 2)
         return no(
-          'Plate ' + v.plate.entered + ' does not match the assigned vehicle. Check the plate on the truck and enter it again.'
+          'Plate ' + v.plate.entered + ' does not match the vehicle booked for you. Look at the plate on the vehicle again and type it.'
         );
       if (!v.disc.some(d => d.status == 'open' && d.auto == 'plate'))
         report(b, {
           type: 'Vehicle plate mismatch',
-          note: 'The driver entered ' + v.plateMiss.join(', ') + '; the assigned vehicle is ' + norm(r.plate) + '.',
+          note: 'The customer read ' + v.plateMiss.join(', ') + ' on the vehicle; the assigned vehicle is ' + norm(r.plate) + '.',
           auto: 'plate',
         });
       return no(
-        'The plate still does not match. Departure is blocked and an administrator was notified. Entering the correct plate clears it.'
+        'The plate still does not match. Do not let the items leave: departure is blocked and ZamMove was notified. If you misread it, typing the correct plate clears it.'
       );
+    },
+    /* the driver, when the customer is not at the pickup: a photo of the vehicle with its plate for the customer */
+    vPlatePhoto(me, p) {
+      const b = find(p.id);
+      if (!isDrv(me, b)) return no(D_ERR);
+      const e = stage(b);
+      if (e) return no(e);
+      const v = vv(b);
+      if (v.plate && v.plate.match) return no('The customer already confirmed the plate.');
+      const photo = img(p.photo);
+      if (!photo) return no('Take a photo of the vehicle with the plate clearly visible.');
+      v.platePh = { photo, t: now(), by: me.em };
+      log(b, me, 'vehicle photo sent', {});
+      if (h.chatSys) h.chatSys('b', b.id, 'The driver sent a photo of the vehicle with its plate. Check it against the vehicle booked for you.');
+      h.ntf(b.cu, 'Check the vehicle', `${b.id}: the driver sent a photo of the vehicle. Check the plate in the chat.`);
+      return ok();
     },
     vSave(me, p) {
       const b = find(p.id);
@@ -333,7 +360,7 @@ module.exports = (S, h) => {
       if (e) return no(e);
       const v = vv(b);
       if (!v.pinOk) return no('Verify the Start PIN first.');
-      if (!(v.plate && v.plate.match)) return no('Vehicle plate is not verified.');
+      if (!(v.plate && v.plate.match)) return no('The customer has not confirmed the plate yet.');
       if (!(v.chk && v.chk.done)) return no('Complete and save the cargo checklist first.');
       v.dconf = { t: now(), by: actorId(me, b), vehicle: v.plate.vehicle };
       log(b, me, 'driver confirmation', { vehicle: v.plate.vehicle, plate: v.plate.entered });
@@ -348,7 +375,7 @@ module.exports = (S, h) => {
       if (!v.pinOk) return no('The driver has not verified the Start PIN yet.');
       if (!(v.chk && v.chk.done)) return no('The driver has not completed the cargo checklist yet.');
       if (!p.reviewed) return no('Tick the box to confirm you reviewed the checklist.');
-      v.cconf = { t: now(), by: me.em };
+      v.cconf = { t: now(), by: me.em, ...(v.chk.note ? { noted: v.chk.note } : {}) }; // the driver's note on existing damage, as the customer saw it
       log(b, me, 'customer confirmation', null);
       return ok();
     },
@@ -487,6 +514,60 @@ module.exports = (S, h) => {
       return ok();
     },
     /* ---- Delivery PIN ---- */
+    /* the customer is not at the pickup: they authorize departure from their own account (the chat or the
+       verification pop-up). Recorded as remote, so a dispute shows they agreed without being there. The plate,
+       the cargo checklist and the customer's checklist confirmation still follow. */
+    vRemoteStart(me, p) {
+      const b = find(p.id);
+      if (!isCus(me, b)) return no(C_ERR);
+      const e = stage(b);
+      if (e) return no(e);
+      const v = vv(b);
+      if (v.pinOk) return no('Departure was already authorized.');
+      v.pinOk = { t: now(), by: me.em, via: 'remote' };
+      if (v.pin) v.pin.used = true;
+      log(b, me, 'start authorized remotely by the customer', { via: 'remote' });
+      const cn = (h.U(b.cu) || {}).name || 'The customer';
+      if (h.chatSys) h.chatSys('b', b.id, `${cn.split(' ')[0]} authorized departure remotely (not at the pickup). Continue with the plate and the cargo checklist.`);
+      h.ntf(b.drvUser, 'Departure authorized', `${b.id}: the customer authorized departure remotely. Continue with the plate and the cargo checklist.`);
+      return ok();
+    },
+    /* the driver at the drop-off: a photo of the items as left, so a customer who is not there can check them */
+    dPhoto(me, p) {
+      const b = find(p.id);
+      if (!isDrv(me, b)) return no(D_ERR);
+      const e = dstage(b);
+      if (e) return no(e);
+      const photo = img(p.photo);
+      if (!photo) return no('Take a clear photo of the items at the drop-off.');
+      const d = dv0(b);
+      d.ph = { photo, t: now(), by: me.em };
+      dlog(b, me, 'drop-off photo sent', {});
+      if (h.chatSys) h.chatSys('b', b.id, 'The driver sent a photo of your items at the drop-off. If you are not there, check it and confirm the delivery.');
+      h.ntf(b.cu, 'Photo of your items at the drop-off', `${b.id}: check the photo. If you are not at the drop-off, you can confirm the delivery in the chat.`);
+      return ok();
+    },
+    /* the customer is not at the drop-off: they confirm from the driver's photo. Not when another recipient was
+       named (they confirm with the Delivery PIN), and never without the photo. */
+    dRemote(me, p) {
+      const b = find(p.id);
+      if (!isCus(me, b)) return no(C_ERR);
+      const e = dstage(b);
+      if (e) return no(e);
+      if (b.rn) return no(`${b.rn} receives the items for this booking: they confirm with the Delivery PIN.`);
+      const d = dv0(b);
+      if (d.ok) return no('The delivery was already confirmed.');
+      if (!d.ph) return no('Ask the driver to send a photo of your items at the drop-off first.');
+      const t = now();
+      d.ok = { t, by: me.em, via: 'remote' };
+      b.pod = { t, by: me.em, driver: b.drvUser, note: 'Confirmed remotely by the customer from the drop-off photo', photo: d.ph.photo, via: 'remote confirmation' };
+      h.ev(b, me.em, 'Delivery Confirmation', 'Delivery confirmed remotely by the customer from the drop-off photo');
+      dlog(b, me, 'delivery confirmed remotely by the customer', { via: 'remote' });
+      const cn = (h.U(b.cu) || {}).name || 'The customer';
+      if (h.chatSys) h.chatSys('b', b.id, `${cn.split(' ')[0]} confirmed the delivery remotely from the drop-off photo.`);
+      h.ntf(b.drvUser, 'Delivery confirmed', `${b.id}: the customer confirmed the delivery remotely. Collect the balance as agreed.`);
+      return ok();
+    },
     dNewPin(me, p) {
       const b = find(p.id);
       if (!isCus(me, b)) return no(C_ERR);

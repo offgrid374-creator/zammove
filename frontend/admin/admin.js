@@ -476,8 +476,8 @@ P.veh = () => {
           .map(v => {
             const o = U(v.owner) || {};
             return `<section class="card" style="margin-top:12px"><div class="ad-head" style="align-items:center"><div><b style="font-weight:600;font-size:18px">${esc(vName(v))}</b> <span class="n">${esc(v.plate)}</span><div class="mu n">${esc(typeN(v.type))} · ${esc(v.color || 'color not recorded')}${v.year ? ' · ' + esc(v.year) : ''} · registration until ${dateCell(v.regExp)}</div></div>${tag(v.approval)}</div>
-<p style="margin:10px 0 0">Registered by ${userLink(v.owner)} ${roleTags(o)}${okr(o, 'owner') ? '' : '<br><small class="mu">Not an owner yet: approving this vehicle also makes them a vehicle owner.</small>'}${v.selfReq ? '<br><small class="mu">They will drive it themselves: approving sets them as its driver.</small>' : ''}</p>
-${legalLines(v)}<div class="wsa">${docBtns('veh', v.id, v.docs, v.photo)}${(v.legal || {}).insDoc ? btn('doc', 'Insurance', `data-k="ins" data-id="${v.id}"`, 'o') : ''}${(v.legal || {}).cpcDoc ? btn('doc', 'Franchise', `data-k="cpc" data-id="${v.id}"`, 'o') : ''}</div><div class="ad-row">${btn('veh', 'Approve', `data-id="${v.id}" data-x="approve"`)}${inp(v.id + '-r', 'Reason for rejection')}${btn('veh', 'Reject', `data-id="${v.id}" data-x="reject"`, 'd')}</div></section>`;
+<p style="margin:10px 0 0">Registered by ${userLink(v.owner)} ${roleTags(o)}${v.crName ? `<br><small>CR in the name of <b>${esc(v.crName)}</b>${(v.docs || []).some(d => /Deed of sale/.test(d.name)) ? ' · deed of sale or authorization attached' : ''}</small>` : ''}${v.app ? `<br><small class="mu">Sent with owner application ${esc(v.app)} (${esc((S.apps.find(x => x.id == v.app) || {}).st || '—')}). Approve the application first.</small>` : okr(o, 'owner') ? '' : '<br><small class="mu">Not an owner yet: approving this vehicle also makes them a vehicle owner.</small>'}${v.selfReq ? '<br><small class="mu">They will drive it themselves: approving sets them as its driver.</small>' : ''}</p>
+${legalLines(v)}<div class="wsa">${docBtns('veh', v.id, v.docs, v.photos ? '' : v.photo)}${v.photos ? ['front', 'back', 'left', 'right'].filter(k => v.photos[k]).map(k => btn('doc', 'Photo: ' + k, `data-k="vside" data-id="${v.id}" data-j="${k}"`, 'o')).join('') : ''}${(v.legal || {}).insDoc ? btn('doc', 'Insurance', `data-k="ins" data-id="${v.id}"`, 'o') : ''}${(v.legal || {}).cpcDoc ? btn('doc', 'Franchise', `data-k="cpc" data-id="${v.id}"`, 'o') : ''}</div><div class="ad-row">${btn('veh', 'Approve', `data-id="${v.id}" data-x="approve"`)}${inp(v.id + '-r', 'Reason for rejection')}${btn('veh', 'Reject', `data-id="${v.id}" data-x="reject"`, 'd')}</div></section>`;
           })
           .join('')
       : '<div class="card empty" style="margin-top:12px">No vehicles waiting.</div>'
@@ -675,6 +675,29 @@ const casePhotos = c => [
 /* photo buttons numbered by position: from = where this list starts in casePhotos(c) */
 const phBtns = (c, list, from) =>
   list.map((f, i) => btn('doc', 'Photo ' + (from + i + 1), `data-k="inc" data-id="${esc(c.id)}" data-j="${from + i}"`, 'o')).join('');
+/* one case: progress, what to do next, then clearly separated sections (report, people, statements and evidence,
+   the next step, the decision, the log). Errors from a case action show inside that case, next to the buttons. */
+const IC_STAGES = [
+  ['Submitted', ['Submitted']],
+  ['Under review', ['Under review']],
+  ['Evidence and statements', ['Evidence requested', 'Statement recorded']],
+  ['Decision', ['Decision recorded']],
+  ['Closed', ['Closed']],
+];
+const icNext = c => {
+  const waiting = (c.ask || []).filter(em => !(c.evid || []).some(x => x.by == em && x.t >= c.askT)).map(nm);
+  return (
+    {
+      Submitted: 'Start the review. Nothing is decided yet; the people involved are told that ZamMove is looking into it.',
+      'Under review': 'Call each person in section 2 and log the call. Then request evidence, record a statement, or record your decision in section 4.',
+      'Evidence requested': waiting.length ? `Waiting for evidence from ${waiting.join(', ')}. Meanwhile you can call them, then record a statement or your decision.` : 'All requested evidence arrived. Record a statement or your decision.',
+      'Statement recorded': 'Request more evidence if something is unclear, or record your decision.',
+      'Decision recorded': 'Check that the outcome was applied (refund, charge, strike), then close the case.',
+    }[c.st] || ''
+  );
+};
+let incTab = 'open',
+  caseErr = null; // { id, t }: the last refusal of a case action, shown in that case
 const incCard = c => {
   const P = caseParties(c),
     open = !['Closed', 'Withdrawn'].includes(c.st),
@@ -682,59 +705,76 @@ const incCard = c => {
     act = full() && open,
     calls = c.calls || [],
     hurt = { yes: ['Someone is hurt', 'r'], unsure: ['Injuries not known', 'w'], no: ['Nobody hurt', 'g'] }[c.hurt];
+  const sec = (n, title, body, extra = '') => `<section class="ic-sec${extra}"><h3 class="ic-h">${n ? `<i>${n}</i>` : ''}${title}</h3><div class="ic-b">${body}</div></section>`;
+  /* progress */
+  const cur = IC_STAGES.findIndex(s => s[1].includes(c.st));
+  const steps =
+    c.st == 'Withdrawn'
+      ? '<p class="mu" style="margin:8px 0 0">Withdrawn by the reporter.</p>'
+      : `<ol class="ic-steps" aria-label="Case progress">${IC_STAGES.map((s, i) => `<li class="${i < cur ? 'done' : i == cur ? 'now' : ''}"${i == cur ? ' aria-current="step"' : ''}><span>${i < cur ? '✓' : i + 1}</span>${s[0]}</li>`).join('')}</ol>`;
+  /* 1. the report */
+  const rep = (c.phs || [c.ph]).filter(Boolean);
+  const report = `<p class="ic-quote">${esc(c.d || '')}</p><div class="ic-kv"><span>Booking</span><b class="n">${esc(c.bid || '—')}</b><span>Reported by</span><b>${userLink(c.by)}</b><span>When</span><b>${esc(String(c.w || c.t || '').replace('T', ' ').slice(0, 16))}</b>${c.blot ? `<span>Police blotter</span><b>${esc(c.blot)}</b>` : ''}</div>${rep.length ? `<div class="ad-row" style="margin:8px 0 0">${phBtns(c, rep, 0)}</div>` : ''}`;
+  /* 2. people involved */
   const people = P.map((p, j) => {
     const u = U(p.em) || {},
       last = calls.filter(x => x.who == p.em).pop(),
       st = (c.stmts || {})[p.em];
-    return `<div class="ad-pp"><div><b>${userLink(p.em)}</b> <span class="mu">${esc(p.role)}${p.em == c.by ? ' · reported it' : ''}</span><div class="mu n">${st ? 'Statement given ' + ts(st.t) : 'No statement yet'}${last ? ` · last call: ${esc(last.out)} ${ts(last.t)}` : ' · not called yet'}</div></div><div class="ad-row" style="margin:0">${u.ph ? `<a class="btn sm" href="tel:${esc(u.ph)}">Call ${esc(u.ph)}</a>` : '<span class="mu">No phone</span>'}${
+    return `<div class="ic-person"><div class="ic-who"><b>${userLink(p.em)}</b> <span class="mu">${esc(p.role)}${p.em == c.by ? ' · reported it' : ''}</span><div class="ic-chips"><span class="ic-chip ${st ? 'ok' : ''}">${st ? 'Statement ' + ts(st.t) : 'No statement yet'}</span><span class="ic-chip ${last ? (last.out == 'Reached' ? 'ok' : 'warn') : ''}">${last ? 'Call: ' + esc(last.out) + ' ' + ts(last.t) : 'Not called yet'}</span></div></div><div class="ic-call">${u.ph ? `<a class="btn sm" href="tel:${esc(u.ph)}">Call ${esc(u.ph)}</a>` : '<span class="mu">No phone number</span>'}${
       act
         ? `<select id="f-${c.id}-co-${j}" aria-label="How the call to ${esc(u.name || p.em)} went">${CALL_OUT().map(o => `<option>${esc(o)}</option>`).join('')}</select>${inp(c.id + '-cn-' + j, 'What they said (optional)')}${btn('icall', 'Log call', `data-id="${c.id}" data-j="${j}" data-e="${esc(p.em)}"`, 'o')}`
         : ''
     }</div></div>`;
   }).join('');
-  const rep = (c.phs || [c.ph]).filter(Boolean);
+  /* 3. statements and evidence */
   let at = rep.length; // statement and evidence photos follow the report's own
   const stmts = Object.entries(c.stmts || {})
-    .map(([em, x]) => `<div class="ad-ev"><b>${esc(nm(em))}</b> <span class="mu">(${esc(x.role || '')}) ${ts(x.t)}</span><p style="margin:4px 0">${esc(x.text)}</p>${(x.phs || []).length ? `<div class="ad-row" style="margin:0">${phBtns(c, x.phs, ((at += x.phs.length), at - x.phs.length))}</div>` : ''}</div>`)
+    .map(([em, x]) => `<div class="ic-item"><div class="ic-ih"><b>${esc(nm(em))}</b> <span class="mu">statement · ${esc(x.role || '')} · ${ts(x.t)}</span></div><p>${esc(x.text)}</p>${(x.phs || []).length ? `<div class="ad-row" style="margin:0">${phBtns(c, x.phs, ((at += x.phs.length), at - x.phs.length))}</div>` : ''}</div>`)
     .join('');
   const evid = (c.evid || [])
-    .map(x => `<div class="ad-ev"><b>${esc(nm(x.by))}</b> <span class="mu">sent evidence ${ts(x.t)}</span>${x.note ? `<p style="margin:4px 0">${esc(x.note)}</p>` : ''}${(x.phs || []).length ? `<div class="ad-row" style="margin:0">${phBtns(c, x.phs, ((at += x.phs.length), at - x.phs.length))}</div>` : ''}</div>`)
+    .map(x => `<div class="ic-item"><div class="ic-ih"><b>${esc(nm(x.by))}</b> <span class="mu">evidence · ${ts(x.t)}</span></div>${x.note ? `<p>${esc(x.note)}</p>` : ''}${(x.phs || []).length ? `<div class="ad-row" style="margin:0">${phBtns(c, x.phs, ((at += x.phs.length), at - x.phs.length))}</div>` : ''}</div>`)
     .join('');
-  const asked = c.st == 'Evidence requested' && (c.ask || []).length ? `<p class="mu" style="margin:6px 0 0">Waiting for evidence from ${c.ask.map(em => esc(nm(em)) + ((c.evid || []).some(x => x.by == em && x.t >= c.askT) ? ' (sent)' : '')).join(', ')}.</p>` : '';
-  const steps = Object.keys(ICT).filter(k => ICT[k].includes(c.st));
+  const asked = c.st == 'Evidence requested' && (c.ask || []).length ? `<p class="ic-wait">Waiting for evidence from ${c.ask.map(em => esc(nm(em)) + ((c.evid || []).some(x => x.by == em && x.t >= c.askT) ? ' (sent)' : '')).join(', ')}.</p>` : '';
+  const se = stmts + evid + asked || '<p class="mu" style="margin:0">Nothing yet. The people involved can send a statement and photos from their Report page; you can ask for evidence in section 4.</p>';
+  /* 4. the next step */
+  const avail = Object.keys(ICT).filter(k => ICT[k].includes(c.st));
+  const err = caseErr && caseErr.id == c.id ? `<p class="ic-err" role="alert">${esc(caseErr.t)}</p>` : '';
+  const next = act
+    ? `<label class="ic-l" for="f-${c.id}-n">${avail.length == 1 && avail[0] == 'start' ? 'Note (optional)' : 'Note for this step (required)'}</label><textarea id="f-${c.id}-n" rows="3" placeholder="${c.st == 'Submitted' ? 'Optional: anything to remember when you start' : 'What you found, what you asked for, or your decision and why'}"></textarea>${
+        avail.includes('evidence')
+          ? `<div class="ad-row"><label for="f-${c.id}-from" style="flex:none">Ask evidence from</label><select id="f-${c.id}-from"><option value="reporter">The reporter</option><option value="customer">The customer</option><option value="driver">The driver</option><option value="owner">The vehicle owner</option><option value="all">Everyone involved</option></select></div>`
+          : ''
+      }${
+        avail.includes('decide')
+          ? `<fieldset class="ad-out"><legend>Decision outcome (optional, applied when you record the decision)</legend><div class="ad-row"><label for="f-${c.id}-rf" style="flex:none">Refund to customer ₱</label>${inp(c.id + '-rf', '0', 'number')}<label for="f-${c.id}-cg" style="flex:none">Charge the driver ₱</label>${inp(c.id + '-cg', '0', 'number')}</div><div class="ad-row"><label class="ad-cb"><input type="checkbox" id="f-${c.id}-sk"> Add a strike to the driver</label><label class="ad-cb"><input type="checkbox" id="f-${c.id}-sp"> Suspend the driver’s account</label></div><p class="mu n" style="margin:0">A driver charge is deducted from their next remittance. Suspension works only after the stopped trip is decided.</p></fieldset>`
+          : ''
+      }${err}<div class="wsa">${avail.map(k => btn('inc', ICL[k], `data-id="${c.id}" data-x="${k}"`, k == 'close' ? 'o' : '')).join('')}${btn('inc', 'Add note only', `data-id="${c.id}" data-x="note"`, 'o')}</div>`
+    : '';
   const outcome = c.out
     ? `<p style="margin:6px 0 0"><b>Outcome:</b> ${[c.out.refund && peso(c.out.refund) + ' refund to the customer', c.out.charge && peso(c.out.charge) + ' charged to the driver', c.out.strike && 'a strike', c.out.suspend && 'driver suspended'].filter(Boolean).join(', ') || 'no money or penalty'}</p>`
     : '';
-  return `<section class="card ad-case${c.kind == 'accident' && open ? ' hot' : ''}" style="margin-top:12px"><div class="ad-head" style="align-items:center"><div><b style="font-weight:600">${esc(c.id)}</b> · ${esc(c.cat || '')} ${c.kind == 'accident' ? '<span class="tag r">Emergency</span>' : ''} ${hurt ? `<span class="tag ${hurt[1]}">${hurt[0]}</span>` : ''} <span class="tag ${c.sev == 'High' ? 'r' : c.sev == 'Medium' ? 'w' : ''}">${esc(c.sev || '')}</span><div class="mu n">Booking ${esc(c.bid || '—')} · reported by ${userLink(c.by)} · ${esc(String(c.w || c.t || '').replace('T', ' ').slice(0, 16))}${c.blot ? ' · police blotter ' + esc(c.blot) : ''}</div></div>${tag(c.st)}</div><p style="margin:10px 0">${esc(c.d || '')}</p>${
-    rep.length ? `<div class="ad-row" style="margin:0 0 6px">${phBtns(c, rep, 0)}</div>` : ''
-  }<h3 class="ad-h3">People involved</h3>${people}${b && b.st == 'Interrupted' ? `<h3 class="ad-h3">The stopped trip</h3>${full() ? tripDecideH(b) : '<p class="mu">An administrator decides the trip.</p>'}` : ''}${
-    stmts ? `<h3 class="ad-h3">Statements</h3>${stmts}` : ''
-  }${evid ? `<h3 class="ad-h3">Evidence</h3>${evid}` : ''}${asked}${c.decision ? `<h3 class="ad-h3">Decision</h3><p style="margin:0">${esc(c.decision)}</p>${outcome}` : ''}<details class="ad-log"><summary>Case log (${(c.log || []).length})</summary>${(c.log || [])
+  const tags = `${c.kind == 'accident' ? '<span class="tag r">Emergency</span>' : ''} ${hurt ? `<span class="tag ${hurt[1]}">${hurt[0]}</span>` : ''} <span class="tag ${c.sev == 'High' ? 'r' : c.sev == 'Medium' ? 'w' : ''}">${esc(c.sev || '')}</span>`;
+  return `<article class="card ad-case${c.kind == 'accident' && open ? ' hot' : ''}" id="case-${esc(c.id)}"><div class="ic-top"><div><h2 class="ic-title"><span class="n">${esc(c.id)}</span> · ${esc(c.cat || 'Report')}</h2><div class="ic-tags">${tags}</div></div>${tag(c.st)}</div>${steps}${
+    act && icNext(c) ? `<div class="ic-next" role="note"><b>Next step</b><span>${esc(icNext(c))}</span></div>` : ''
+  }${sec(1, 'The report', report)}${sec(2, `People involved <span class="ic-n">${P.length}</span>`, people)}${
+    b && b.st == 'Interrupted' ? sec('', 'The stopped trip', full() ? tripDecideH(b) : '<p class="mu">An administrator decides the trip.</p>', ' warn') : ''
+  }${sec(3, 'Statements and evidence', se)}${act ? sec(4, 'Take the next step', next, ' act') : ''}${
+    c.decision ? sec('', 'Decision', `<p style="margin:0">${esc(c.decision)}</p>${outcome}`, ' done') : ''
+  }<details class="ic-log"><summary>Case log (${(c.log || []).length})</summary>${(c.log || [])
     .map(l => `<div class="ad-ev">${ts(l.t)} · ${esc(nm(l.by))} · ${esc(ICL[l.act] || l.act)}${l.note ? ': ' + esc(l.note) : ''}</div>`)
-    .join('')}</details>${
-    act
-      ? `<textarea id="f-${c.id}-n" rows="2" style="width:100%;margin-top:10px" placeholder="Note, evidence request, statement or decision" aria-label="Case note"></textarea>${
-          steps.includes('evidence')
-            ? `<div class="ad-row"><label for="f-${c.id}-from" style="flex:none">Ask evidence from</label><select id="f-${c.id}-from"><option value="reporter">The reporter</option><option value="customer">The customer</option><option value="driver">The driver</option><option value="owner">The vehicle owner</option><option value="all">Everyone involved</option></select></div>`
-            : ''
-        }${
-          steps.includes('decide')
-            ? `<fieldset class="ad-out"><legend>Decision outcome (optional, applied when you record the decision)</legend><div class="ad-row"><label for="f-${c.id}-rf" style="flex:none">Refund to customer ₱</label>${inp(c.id + '-rf', '0', 'number')}<label for="f-${c.id}-cg" style="flex:none">Charge the driver ₱</label>${inp(c.id + '-cg', '0', 'number')}</div><div class="ad-row"><label class="ad-cb"><input type="checkbox" id="f-${c.id}-sk"> Add a strike to the driver</label><label class="ad-cb"><input type="checkbox" id="f-${c.id}-sp"> Suspend the driver’s account</label></div><p class="mu n" style="margin:0">A driver charge is deducted from their next remittance. Suspension works only after the stopped trip is decided.</p></fieldset>`
-            : ''
-        }<div class="wsa">${btn('inc', 'Add note', `data-id="${c.id}" data-x="note"`, 'o')}${steps.map(k => btn('inc', ICL[k], `data-id="${c.id}" data-x="${k}"`, k == 'close' ? 'o' : '')).join('')}</div>`
-      : ''
-  }</section>`;
+    .join('')}</details></article>`;
 };
 P.inc = () => {
   const L = S.inc.filter(c => c.kind != 'change'),
-    rank = c => (['Closed', 'Withdrawn'].includes(c.st) ? 3 : c.kind == 'accident' ? 0 : c.sev == 'High' ? 1 : 2);
-  return `<p class="mu" style="margin:18px 0 0">Reports are reviewed before any decision. Nobody is blamed or penalized from an initial report alone. Call the people involved, collect statements and evidence, then decide.</p>${msg()}${
-    L.length
-      ? L.slice()
-          .sort((a, b) => rank(a) - rank(b) || (a.t < b.t ? 1 : -1))
-          .map(incCard)
-          .join('')
-      : '<div class="card empty" style="margin-top:12px">No incident reports.</div>'
+    shut = c => ['Closed', 'Withdrawn'].includes(c.st),
+    rank = c => (c.kind == 'accident' ? 0 : c.sev == 'High' ? 1 : c.sev == 'Medium' ? 2 : 3),
+    openL = L.filter(c => !shut(c)).sort((a, b) => rank(a) - rank(b) || (a.t < b.t ? 1 : -1)),
+    shutL = L.filter(shut).sort((a, b) => (a.t < b.t ? 1 : -1)),
+    list = incTab == 'closed' ? shutL : openL;
+  const tabs = `<div class="ic-tabs" role="tablist" aria-label="Cases"><button type="button" role="tab" class="ic-tab${incTab != 'closed' ? ' on' : ''}" aria-selected="${incTab != 'closed'}" data-a="ic-tab" data-x="open">Needs action <span>${openL.length}</span></button><button type="button" role="tab" class="ic-tab${incTab == 'closed' ? ' on' : ''}" aria-selected="${incTab == 'closed'}" data-a="ic-tab" data-x="closed">Closed <span>${shutL.length}</span></button></div>`;
+  const how = `<details class="ic-how"><summary>How a case works</summary><ol><li><b>Submitted</b>: the customer or driver sent a report (after checking it). Emergencies stop the trip and alert everyone at once.</li><li><b>Under review</b>: you start the review; the people involved are told and can send a statement and photos.</li><li><b>Evidence and statements</b>: call each person and log the call, ask for evidence, and record what you learned.</li><li><b>Decision</b>: record your decision and, if needed, refund the customer, charge the driver, add a strike or suspend.</li><li><b>Closed</b>: once the outcome is applied. Nobody is blamed or penalized from a report alone.</li></ol></details>`;
+  return `<p class="mu" style="margin:18px 0 0">Reports are reviewed before any decision. Nobody is blamed or penalized from an initial report alone.</p>${how}${msg()}${tabs}${
+    list.length ? list.map(incCard).join('') : `<div class="card empty" style="margin-top:12px">${incTab == 'closed' ? 'No closed cases yet.' : 'No case needs action.'}</div>`
   }`;
 };
 
@@ -970,6 +1010,7 @@ const showDoc = (k, id, j) => {
   else if (k == 'veh') f = ((vOf(id) || {}).docs || [])[j]?.file;
   else if (k == 'ins' || k == 'cpc') f = ((vOf(id) || {}).legal || {})[k + 'Doc'];
   else if (k == 'inc') f = casePhotos(S.inc.find(x => x.id == id) || {})[j];
+  else if (k == 'vside') f = ((vOf(id) || {}).photos || {})[j];
   else f = (vOf(id) || {}).photo;
   const m = $('#mod');
   m.innerHTML = okImg(f) ? `<img alt="Document" src="${f}">` : '<div class="card">No preview available for this file.</div>';
@@ -1056,7 +1097,7 @@ document.addEventListener('click', async e => {
     sessionStorage.removeItem(SK);
     return render();
   }
-  if (a == 'doc') return showDoc(t.dataset.k, id, +t.dataset.j);
+  if (a == 'doc') return showDoc(t.dataset.k, id, t.dataset.k == 'vside' ? t.dataset.j : +t.dataset.j);
   if (a == 'csv') {
     if (!(full() || isC())) return;
     const q = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"',
@@ -1072,7 +1113,7 @@ document.addEventListener('click', async e => {
   else if (a == 'veh') (r = RQ('vehicleDecision', { id, act: x, reason: val(id + '-r') })), (done = x == 'approve' ? 'Vehicle approved.' : 'Vehicle rejected.');
   else if (a == 'asg') (r = RQ('assignDecision', { id, act: x, reason: val(id + '-r') })), (done = x == 'approve' ? 'Approved: the driver can now accept the vehicle.' : 'Request rejected.');
   else if (a == 'activate') (r = RQ('assignActivate', { id })), (done = 'Assignment activated.');
-  else if (a == 'end') (r = RQ('assignEnd', { id, reason: val(id + '-e') })), (done = 'Assignment closed.');
+  else if (a == 'end') (r = RQ('assignEnd', { id, reason: val(id + '-e'), now: true })), (done = 'Assignment closed.'); // ZamMove ends at once; owners and drivers give notice
   else if (a == 'assign') {
     const driver = t.dataset.e || val('ad'),
       vehicle = val('av');
@@ -1092,7 +1133,18 @@ document.addEventListener('click', async e => {
   else if (a == 'revoke') (r = RQ('roleRevoke', { em: t.dataset.e, role: t.dataset.r, reason: val('rv-' + t.dataset.r) })), (done = 'Role revoked.');
   else if (a == 'ver') r = RQ('remitVerify', { id, recv: val(id + '-a'), note: val(id + '-n') });
   else if (a == 'res') r = RQ('remitResolve', { id, note: val(id + '-n'), adj: val(id + '-a') });
-  else if (a == 'inc') {
+  else if (a == 'ic-tab') {
+    incTab = x;
+    caseErr = null;
+    return render();
+  } else if (a == 'inc') {
+    if (!['start'].includes(x) && !val(id + '-n').trim()) {
+      caseErr = { id, t: x == 'note' ? 'Write the note first.' : 'Write a note for this step first: what you found, asked for or decided.' };
+      render();
+      const n = document.getElementById('f-' + id + '-n');
+      if (n) (n.focus(), n.scrollIntoView({ block: 'center' }));
+      return;
+    }
     const chk = k => !!(document.getElementById('f-' + id + '-' + k) || {}).checked;
     r = RQ('incidentCase', { id, act: x, note: val(id + '-n'), from: val(id + '-from'), refund: val(id + '-rf'), charge: val(id + '-cg'), strike: chk('sk'), suspend: chk('sp') });
     done = x == 'decide' ? 'Decision recorded and applied.' : x == 'evidence' ? 'Evidence requested. They were notified.' : '';
@@ -1111,8 +1163,19 @@ document.addEventListener('click', async e => {
   if (r) {
     t.disabled = true;
     r = await r;
-    flash = r.ok ? { t: done, good: true } : { t: r.err || 'Something went wrong.' };
+    if ((a == 'inc' || a == 'icall') && !r.ok) {
+      /* a refused case action: say it inside that case, next to its buttons */
+      caseErr = { id, t: r.err || 'Something went wrong.' };
+      flash = null;
+    } else {
+      if (a == 'inc' || a == 'icall') caseErr = null;
+      flash = r.ok ? { t: done, good: true } : { t: r.err || 'Something went wrong.' };
+    }
     render();
+    if (caseErr) {
+      const box = document.getElementById('case-' + caseErr.id);
+      if (box) box.querySelector('.ic-err') && box.querySelector('.ic-err').scrollIntoView({ block: 'center' });
+    }
   }
 });
 /* another tab changed the data: refresh, unless the user is typing (then offer a refresh chip) */

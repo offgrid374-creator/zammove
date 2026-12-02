@@ -46,6 +46,25 @@ module.exports = (S, h) => {
     if (!DATE.test(start) || start < todayPH()) return { err: 'The start date cannot be in the past.' };
     return { pct, fuel, notice, start };
   };
+  /* the notice period of an assignment (days), from its agreement */
+  const noticeDays = a => +((a.ag && a.ag.terms && a.ag.terms.notice) || (a.terms && a.terms.notice)) || 7;
+  const addDays = (d, n) => new Date(new Date(d + 'T00:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+  const tripOn = a =>
+    S.bk.some(b => b.drvUser == a.driver && b.veh == a.vehicle && !h.done(b) && C.FLOW.indexOf(b.st) >= C.FLOW.indexOf('On the Way to Pickup'));
+  /* timed: an assignment whose notice period is over ends (after any trip in progress) */
+  h.sweepAssignments = () => {
+    let ch = 0;
+    S.asg.forEach(a => {
+      if (a.st != 'Active' || !a.end || todayPH() < a.end.at || tripOn(a)) return;
+      log(a, 'Ended', 'system', 'Notice period over. ' + a.end.reason);
+      S.dp[a.driver] = { ...(S.dp[a.driver] || {}), avail: 'Unavailable' };
+      const v = h.vOf(a.vehicle);
+      [a.driver, v && v.owner].filter(Boolean).forEach(em => h.ntf(em, 'Assignment ended', `${v ? vehName(v) : a.id}: the notice period is over and the assignment has ended.`));
+      h.au('system', 'assignment ended after notice', { id: a.id });
+      ch = 1;
+    });
+    return ch;
+  };
   /* problems with a driver's or vehicle's documents (empty = all valid) */
   h.driverDocIssues = em => {
     const u = h.U(em) || {},
@@ -390,29 +409,55 @@ module.exports = (S, h) => {
         isAd = h.isAdmin(me);
       if (!a || !(isDr || isOw || isAd)) return no('Assignment not found.');
       const reason = str(p.reason, 300);
-      if (reason.length < 10) return no('Write the reason (10+ characters).');
+      /* an active assignment: ending it means giving the notice period of the agreement (the driver keeps
+         driving until then). At once only for an administrator (a serious breach) or when the other side agrees
+         to a notice already given. */
+      const agreeing = a.st == 'Active' && !!a.end && a.end.by != me.em && (isDr || isOw) && p.now;
+      if (reason.length < 10 && !agreeing) return no('Write the reason (10+ characters).');
       if (OPEN.includes(a.st)) {
         log(a, 'Cancelled', me.em, reason);
       } else if (a.st == 'Active') {
-        if (
-          S.bk.some(
-            b =>
-              b.drvUser == a.driver &&
-              b.veh == a.vehicle &&
-              !h.done(b) &&
-              C.FLOW.indexOf(b.st) >= C.FLOW.indexOf('On the Way to Pickup')
-          )
-        )
-          return no(
-            'The driver has a trip in progress with this vehicle. End the assignment after the trip.'
-          );
-        log(a, 'Ended', me.em, reason);
-        S.dp[a.driver] = { ...(S.dp[a.driver] || {}), avail: 'Unavailable' };
+        const days = noticeDays(a);
+        if (p.now) {
+          if (!isAd && !agreeing)
+            return no(
+              a.end
+                ? 'You gave notice: the assignment ends on ' + a.end.at + '. It can end sooner only if the other side agrees, or an administrator ends it.'
+                : `The agreement has a ${days}-day notice period. Give notice instead, or ask ZamMove to end it at once for a serious breach.`
+            );
+          if (tripOn(a)) return no('The driver has a trip in progress with this vehicle. End the assignment after the trip.');
+          log(a, 'Ended', me.em, agreeing ? 'Both agreed to end at once. ' + a.end.reason : reason);
+          S.dp[a.driver] = { ...(S.dp[a.driver] || {}), avail: 'Unavailable' };
+        } else {
+          if (a.end) return no('Notice was already given: the assignment ends on ' + a.end.at + '.');
+          a.end = { by: me.em, t: now(), at: addDays(todayPH(), days), reason };
+          (a.hist = a.hist || []).push({ st: 'Notice given', t: now(), by: me.em, note: reason + ' · ends ' + a.end.at });
+          h.au(me.em, 'assignment notice given', { id: a.id, ends: a.end.at });
+          [a.driver, v.owner]
+            .filter(em => em != me.em)
+            .forEach(em => h.ntf(em, 'Notice to end the assignment', `${vehName(v)}: ${me.name} gave ${days} days’ notice. The assignment ends on ${a.end.at}. Reason: ${reason}`));
+          return ok({ ends: a.end.at });
+        }
       } else return no('This assignment is already closed.');
       h.au(me.em, 'assignment ' + a.st.toLowerCase(), { id: a.id });
       [a.driver, v.owner]
         .filter(em => em != me.em)
         .forEach(em => h.ntf(em, 'Assignment ' + a.st.toLowerCase(), `${vehName(v)}: ${reason}`));
+      return ok();
+    },
+    /* whoever gave the notice (or an administrator) can take it back */
+    assignEndCancel(me, p) {
+      const a = S.asg.find(x => x.id == p.id);
+      const v = a && h.vOf(a.vehicle);
+      if (!a || a.st != 'Active' || !a.end) return no('There is no notice to withdraw.');
+      if (a.end.by != me.em && !h.isAdmin(me)) return no('Only the person who gave the notice can withdraw it.');
+      const was = a.end.at;
+      delete a.end;
+      a.hist.push({ st: 'Notice withdrawn', t: now(), by: me.em, note: 'Was ending ' + was });
+      h.au(me.em, 'assignment notice withdrawn', { id: a.id });
+      [a.driver, v && v.owner]
+        .filter(em => em && em != me.em)
+        .forEach(em => h.ntf(em, 'Notice withdrawn', `${v ? vehName(v) : a.id}: the notice to end was withdrawn. The assignment continues.`));
       return ok();
     },
     /* driver: renew a document (new expiry date + photo) */

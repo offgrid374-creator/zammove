@@ -46,6 +46,7 @@ await O.locator('.zp-add summary').click(); await sleep(200);
 /* a mover needs a birth date (18+), a face photo, an ID photo and their consent, then ZamMove's approval */
 await O.fill('#zp-hn', 'Pedro Cruz'); await O.fill('#zp-hp', '09171112222'); await O.fill('#zp-hb', '1995-05-10');
 await O.setInputFiles('#zp-hf', 'ppl/p.jpg'); await O.setInputFiles('#zp-hi', 'ppl/p.jpg'); await O.check('#zp-hc');
+await O.selectOption('#zp-ht', 'Driver’s license'); await O.fill('#zp-hno', 'N01-23-456789'); await O.setInputFiles('#zp-hg', 'ppl/p.jpg'); await O.fill('#zp-hgd', new Date(Date.now() + 8 * 36e5 - 3 * 864e5).toISOString().slice(0, 10));
 await O.click('[data-a="zp-help"][data-x="add"]'); await sleep(1300);
 const pedro = await O.evaluate(() => ZAPI.refresh().then(() => ((S.users.find(u => u.em == S.me.em) || {}).helpers || []).find(x => x.name == 'Pedro Cruz')));
 ok(!!pedro, 'owner registered helper Pedro Cruz');

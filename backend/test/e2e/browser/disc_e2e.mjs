@@ -31,14 +31,16 @@ const pin = await C.evaluate(id => JSON.parse(sessionStorage.getItem('zmpin:' + 
 
 await D.evaluate(() => ZAPI.refresh()); await D.evaluate(() => render()); await sleep(1800);
 await D.fill('#vz-pi', pin); await D.keyboard.press('Enter'); await sleep(1400);
+/* the customer checks the plate in their verification pop-up */
+const cplate = async val => { await C.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(800); if (!(await C.locator('#vz-cpl').isVisible().catch(() => false))) { const o = C.locator('[data-a="vz-open"]:visible').first(); if (await o.count()) { await o.click(); await sleep(900); } } await C.fill('#vz-cpl', val); await C.click('[data-a="vz-cplate"]'); await sleep(1400); };
 /* one typo: a warning only */
-await D.fill('#vz-pl', 'DEM 1O02'); await D.keyboard.press('Enter'); await sleep(1300);
-ok(/does not match/.test(await D.innerText('#vzm')) && /enter it again/i.test(await D.innerText('#vzm')), 'first wrong plate: the driver is asked to check and enter it again');
+await cplate('DEM 1O02');
+ok(/does not match/.test(await C.innerText('#vzm')) && /look at the plate on the vehicle again/i.test(await C.innerText('#vzm')), 'first wrong plate: the customer is asked to look again');
 ok((await discOf(D, id)).length == 0, 'first wrong plate: nothing is reported');
 await shot(D, '1-first-typo');
 /* second mismatch: reported */
-await D.fill('#vz-pl', 'DEM 1003'); await D.keyboard.press('Enter'); await sleep(1300);
-ok(/administrator was notified/.test(await D.innerText('#vzm')), 'second wrong plate: the driver is told an administrator was notified');
+await cplate('DEM 1003');
+ok(/ZamMove was notified/.test(await C.innerText('#vzm')), 'second wrong plate: the customer is told ZamMove was notified');
 const d1 = await discOf(D, id);
 ok(d1.length == 1 && d1[0].status == 'open' && /DEM1O02, DEM1003/.test(d1[0].note), 'second wrong plate: reported with both entries');
 
@@ -53,11 +55,12 @@ const vt = await A.innerText('#app');
 ok(/Discrepancies/.test(vt) && /Vehicle plate mismatch/.test(vt) && (await A.locator(`[data-a="zad-resolve"][data-id="${id}"]`).count()) == 1, 'admin Verification shows the discrepancy with a Resolve form');
 await shot(A, '2-admin-open');
 
-/* the driver enters the correct plate: the report closes by itself */
+/* the customer enters the correct plate: the report closes by itself */
 const plate = await D.evaluate(id => { const b = S.bk.find(x => x.id == id); return S.vh.find(v => v.id == b.veh).plate; }, id);
-await D.fill('#vz-pl', plate); await D.keyboard.press('Enter'); await sleep(1400);
+await cplate(plate);
 const d2 = await discOf(D, id);
 ok(d2[0].status == 'resolved' && d2[0].resBy == 'system' && /correct plate/.test(d2[0].res), 'correct plate: the report is resolved automatically');
+await D.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1200);
 ok(/Cargo checklist/.test(await D.innerText('#vzm')), 'the driver continues to the cargo checklist');
 await A.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(800);
 ok(/Resolution:.*correct plate/.test((await A.innerText('#app')).replace(/\n/g, ' ')) && /automatic/.test(await A.innerText('#app')), 'admin Verification shows it resolved (automatic)');

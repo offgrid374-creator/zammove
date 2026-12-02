@@ -97,7 +97,8 @@ test('an owner cannot take a vehicle that another driver is driving; ending that
   const t = await od();
   t.S.asg.push({ id: 'SX', vehicle: 'R1', driver: 'p@t.ph', st: 'Active', hist: [] });
   assert.match((await t.act('r@t.ph', 'selfAssign', { vehicle: 'R1' })).err, /Pia Pool drives this vehicle/);
-  assert.ok((await t.act('r@t.ph', 'assignEnd', { id: 'SX', reason: 'I will drive it myself now.' })).ok);
+  assert.ok((await t.act('r@t.ph', 'assignEnd', { id: 'SX', reason: 'I will drive it myself now.' })).ok); // notice
+  assert.ok((await t.act('p@t.ph', 'assignEnd', { id: 'SX', now: true })).ok); // the driver agrees to end at once
   assert.ok((await t.act('r@t.ph', 'selfAssign', { vehicle: 'R1' })).ok);
 });
 

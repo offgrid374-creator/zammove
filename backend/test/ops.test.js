@@ -15,7 +15,7 @@ async function complete(t, id) {
   assert.ok((await a('step', { to: 'Items Loaded', note: 'Sofa and 3 boxes' })).ok);
   const pin = await t.act('c1@t.ph', 'vNewPin', { id });
   assert.ok((await a('vVerify', { input: pin.pin, kind: 'pin' })).ok);
-  assert.ok((await a('vPlate', { input: 'aaa-1111' })).ok);
+  assert.ok((await t.act('c1@t.ph', 'vPlate', { id, input: 'aaa-1111' })).ok); // the customer checks the plate
   assert.ok((await a('vSave', { count: 4, items: [true, true], frag: [] })).ok);
   assert.ok((await a('vDriverConfirm')).ok);
   assert.ok((await t.act('c1@t.ph', 'vCustomerConfirm', { id, reviewed: true })).ok);

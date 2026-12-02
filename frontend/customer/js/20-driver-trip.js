@@ -63,7 +63,7 @@
         return ['Collect down payment', 'wait', `Collect the ${due('down')} down payment`, `${cn} pays half before loading · ${cap(how(b, 'down'))}`, ''];
       }
       case 'Down Payment Confirmed':
-        return ['Loading', 'ok', 'Load the cargo', `Down payment received. Describe what you loaded, then tap <b>Cargo loaded</b>.`, ''];
+        return ['Loading', 'ok', 'Load the cargo', `Down payment received. Load the items, then tap <b>Done loading</b>. You check each item in the cargo checklist next.`, ''];
       case 'Items Loaded':
         return ['Loading', 'wait', `Enter ${cn}’s Start PIN to begin the trip`, `Items loaded at ${hm(evAt(b, ['Items Loaded']))} · check the plate and cargo, then authorize departure`, ''];
       case 'In Transit':

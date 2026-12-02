@@ -57,7 +57,8 @@ body.zr-lock {
   padding: 20px;
   background: rgba(17, 24, 39, 0.6);
 }
-.zr {
+/* the dialog only: .zr is also the class of the list rows on the Profile page (app.css) */
+.zr[role="dialog"] {
   width: 100%;
   max-width: 580px;
   max-height: min(92vh, 820px);
@@ -263,7 +264,7 @@ body.zr-lock {
     padding: 0;
     align-items: end;
   }
-  .zr {
+  .zr[role="dialog"] {
     max-width: none;
     max-height: 92vh;
     border-radius: 20px 20px 0 0;

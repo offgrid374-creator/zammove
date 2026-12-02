@@ -524,7 +524,7 @@
             ['Under Verification', 'Interview Scheduled'].includes(s) ? `<div class="ad-row"><input id="f-${id}-n" placeholder="What is needed, e.g. barangay clearance" aria-label="Document to request">${btn('app', 'Request document', `data-id="${id}" data-x="request"`, 'o')}</div>` : ''
           }<button class="btn sm d" data-a="zad-rej" data-id="${esc(id)}">Reject application…</button></div></details></div>`
         : `<p class="mu">${esc(s)} ${day(since(a))}${a.reason ? ' · ' + esc(a.reason) : ''}</p>`;
-      detail = `<section class="card zad-detail"><div class="zad-ch"><h2 class="zad-hn">${face(u.photo, u.name || a.user)}${esc(u.name || a.user)}${a.role == 'driver' && !u.photo ? ' <span class="zad-tg bad">No profile photo</span>' : ''}</h2>${open ? dot(`${esc(STAGES.find(x => x[0] == s)[1])} ${ago(since(a))}`, 'wait') : tag(s)}</div><p class="mu zad-line">Wants to ${a.role == 'owner' ? 'list vehicles' : 'drive'} · ${mono(id)} · applied ${a.hist && a.hist[0] ? new Date(a.hist[0].t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '—'}${i.license ? ' · license ' + mono(i.license) : ''} · ${esc(i.phone || u.ph || '')}</p>${i.license ? `<p class="mu zad-line">License valid until ${dateCell(i.licExp)} · clearance until ${dateCell(i.clrExp)}</p>` : ''}${a.iv ? `<p class="zad-line">Interview: <b>${esc(a.iv.when)}</b> at <b>${esc(a.iv.where)}</b></p>` : ''}<ul class="zad-chk">${docs || '<li><div><b>No documents uploaded</b><small>Ask the applicant to upload them</small></div></li>'}${req}</ul>${ivGuide(a)}${acts}</section>`;
+      detail = `<section class="card zad-detail"><div class="zad-ch"><h2 class="zad-hn">${face(u.photo, u.name || a.user)}${esc(u.name || a.user)}${a.role == 'driver' && !u.photo ? ' <span class="zad-tg bad">No profile photo</span>' : ''}</h2>${open ? dot(`${esc(STAGES.find(x => x[0] == s)[1])} ${ago(since(a))}`, 'wait') : tag(s)}</div><p class="mu zad-line">Wants to ${a.role == 'owner' ? 'list vehicles' : 'drive'} · ${mono(id)} · applied ${a.hist && a.hist[0] ? new Date(a.hist[0].t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : '—'}${i.license ? ' · license ' + mono(i.license) : ''} · ${esc(i.phone || u.ph || '')}</p>${i.license ? `<p class="mu zad-line">License valid until ${dateCell(i.licExp)} · clearance until ${dateCell(i.clrExp)}</p>` : ''}${a.role == 'owner' ? ownerLines(a, i) : ''}${a.iv ? `<p class="zad-line">Interview: <b>${esc(a.iv.when)}</b> at <b>${esc(a.iv.where)}</b></p>` : ''}<ul class="zad-chk">${docs || '<li><div><b>No documents uploaded</b><small>Ask the applicant to upload them</small></div></li>'}${req}</ul>${ivGuide(a)}${acts}</section>`;
     }
     /* the reject dialog sits outside the cards so it covers the whole page */
     const rej = a && apRej == a.id ? rejDlg(a) : '';
@@ -574,7 +574,7 @@
       const id = esc(x.id),
         age = ageOf(x.dob),
         oe = esc(o.em);
-      const docs = `<div class="zad-acts"><button class="btn o sm" data-a="zad-mvimg" data-o="${oe}" data-id="${id}" data-k="photo"${x.photo ? '' : ' disabled'}>Face photo</button><button class="btn o sm" data-a="zad-mvimg" data-o="${oe}" data-id="${id}" data-k="idph"${x.idph ? '' : ' disabled'}>ID photo</button></div>`;
+      const docs = `<div class="zad-acts"><button class="btn o sm" data-a="zad-mvimg" data-o="${oe}" data-id="${id}" data-k="photo"${x.photo ? '' : ' disabled'}>Face photo</button><button class="btn o sm" data-a="zad-mvimg" data-o="${oe}" data-id="${id}" data-k="idph"${x.idph ? '' : ' disabled'}>ID photo</button><button class="btn o sm" data-a="zad-mvimg" data-o="${oe}" data-id="${id}" data-k="brgy"${x.brgy ? '' : ' disabled'}>Barangay clearance</button></div><p class="mu" style="margin:6px 0 0;font-size:13px">ID: ${esc(x.idType || 'type not given')} · ${mono(x.idNo || '—')} · Barangay clearance issued ${esc(x.brgyDate || '—')}${x.brgyDate ? (new Date(new Date(x.brgyDate + 'T00:00:00Z').getTime() + 180 * 864e5).toISOString().slice(0, 10) < new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10) ? ' <span class="zad-tg bad">older than 6 months</span>' : '') : ''}</p>`;
       const act =
         st == 'Pending'
           ? `<div class="zad-acts"><button class="btn sm" data-a="zad-mvok" data-o="${oe}" data-id="${id}">Approve</button><input id="mvn-${id}" placeholder="Reason if not approved (5+ characters)" aria-label="Reason if not approved"><button class="btn sm d" data-a="zad-mvno" data-o="${oe}" data-id="${id}">Do not approve</button></div>${!x.dob || !x.photo ? '<p class="err" style="margin:6px 0 0">The profile is incomplete (birth date or face photo missing). The owner has to finish it before approval.</p>' : ''}`
@@ -586,6 +586,14 @@
     return `<div class="zad-top"><h1>Movers</h1></div>${msg()}<p class="mu">Vehicle owners register the movers who carry items on trips. Only movers approved here can be named on a booking. Check that the face photo matches the ID and that the person is 18 or older.</p><div class="zad-tabs">${tabs}</div>${cur.length ? cur.map(card).join('') : '<div class="empty">Nobody here.</div>'}`;
   };
 
+  /* vehicle owner application: TIN, business, consents, and the vehicle sent with it */
+  const ownerLines = (a, i) => {
+    const v = a.veh && S.vh.find(x => x.id == a.veh);
+    const vl = v
+      ? `<p class="zad-line">First vehicle: <b>${esc(v.brand)} ${esc(v.model)}</b> ${mono(v.plate)} · ${tag(v.approval)} · CR in the name of <b>${esc(v.crName || '—')}</b>${(v.docs || []).some(d => /Deed of sale/.test(d.name)) ? ' (deed of sale or authorization attached)' : ''} · <button class="zad-act" data-a="go" data-p="veh">Review in Vehicles</button></p><p class="mu zad-line">Approve this application first; the vehicle can be approved after it.</p>`
+      : '';
+    return `<p class="zad-line">TIN ${mono(i.tin || '—')} · ${i.biz ? 'business: <b>' + esc(i.bizName || '') + '</b>' : 'individual'} · ${i.terms && i.privacy ? 'terms and privacy consent given ' + new Date(i.terms).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '<span class="zad-tg bad">no consent recorded</span>'}</p>${vl}`;
+  };
   /* ---------- small SVG charts (no library; each has a table view) ---------- */
   const PH = t => new Date(new Date(t).getTime() + 8 * 36e5).toISOString().slice(0, 10);
   const lastDays = n => Array.from({ length: n }, (_, i) => PH(Date.now() - (n - 1 - i) * 864e5));
@@ -694,7 +702,7 @@ ${lv() ? `<h2 class="zad-sh">Live map</h2><section class="card zad-mapc"><div cl
           x = o && (o.helpers || []).find(y => y.id == id),
           f = x && x[t.dataset.k],
           m = document.getElementById('mod');
-        m.innerHTML = f ? `<img alt="${t.dataset.k == 'idph' ? 'ID photo' : 'Face photo'}" src="${f}">` : '<div class="card">No photo.</div>';
+        m.innerHTML = f ? `<img alt="${t.dataset.k == 'idph' ? 'ID photo' : t.dataset.k == 'brgy' ? 'Barangay clearance' : 'Face photo'}" src="${f}">` : '<div class="card">No photo.</div>';
         m.hidden = false;
         return;
       }

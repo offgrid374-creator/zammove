@@ -24,6 +24,9 @@ module.exports = (S, h) => {
   };
   /* a mover's review status: new and older registrations wait for ZamMove staff (Pending) until approved */
   h.moverSt = x => x.st || 'Pending';
+  /* the barangay clearance: when it stops counting (issue date + MOVER_CLEAR_DAYS), and whether it still counts */
+  h.clearUntil = x => (x && /^\d{4}-\d{2}-\d{2}$/.test(x.brgyDate || '') ? new Date(new Date(x.brgyDate + 'T00:00:00Z').getTime() + C.MOVER_CLEAR_DAYS * 864e5).toISOString().slice(0, 10) : '');
+  h.clearOk = x => !!(x && x.brgy && h.clearUntil(x) && h.clearUntil(x) >= new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10));
   /* age in whole years from a birth date (YYYY-MM-DD), by the Philippine calendar; null when it is not a date */
   h.ageOf = dob => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ''));
@@ -53,7 +56,7 @@ module.exports = (S, h) => {
     const o = h.U(owner);
     if (!o) return [];
     const helpers = (o.helpers || [])
-      .filter(x => !x.off && h.moverSt(x) == 'Approved')
+      .filter(x => !x.off && h.moverSt(x) == 'Approved' && h.clearOk(x)) // an expired barangay clearance pauses them
       .map(x => ({ id: x.id, name: x.name, ph: x.ph, kind: 'Helper', age: h.ageOf(x.dob), exp: x.exp || 0, photo: x.photo || '' }));
     const drivers = S.users
       .filter(u => h.okr(u, 'driver') && h.driverOwner(u.em) == owner)
@@ -103,26 +106,37 @@ module.exports = (S, h) => {
         photo = img(p.photo),
         dob = str(p.dob, 10) || (x && x.dob) || '',
         exp = p.exp === undefined || p.exp === '' ? (x && x.exp) || 0 : Math.max(0, Math.min(60, Math.round(+p.exp) || 0)),
-        age = h.ageOf(dob);
+        age = h.ageOf(dob),
+        idType = C.ID_TYPES.includes(p.idType) ? p.idType : (x && x.idType) || '',
+        idNo = str(p.idNo, 30) || (x && x.idNo) || '',
+        brgy = img(p.brgy),
+        brgyDate = str(p.brgyDate, 10) || (brgy ? '' : (x && x.brgyDate) || ''),
+        today = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
       if (name.length < 3) return no('Enter the mover’s full name.');
       if (!/^(09|\+639)\d{9}$/.test(ph)) return no('Enter a PH mobile number (09XXXXXXXXX).');
       if (age == null) return no('Enter the mover’s birth date.');
       if (age < C.MOVER_MIN_AGE) return no(`A mover must be at least ${C.MOVER_MIN_AGE} years old.`);
       if (age > 80) return no('Check the birth date: it gives an age over 80.');
+      if (!idType) return no('Choose the type of ID.');
+      if (idNo.length < 4) return no('Enter the ID number exactly as printed on the ID.');
+      if ((brgy || p.act == 'add' || p.brgyDate) && !/^\d{4}-\d{2}-\d{2}$/.test(brgyDate)) return no('Enter the date the barangay clearance was issued.');
+      if (brgyDate && brgyDate > today) return no('The barangay clearance date cannot be in the future.');
+      if (brgyDate && h.clearUntil({ brgyDate }) < today) return no(`The barangay clearance must be issued within the last ${C.MOVER_CLEAR_DAYS / 30} months. Get a new one.`);
       if (p.act == 'add') {
-        if (!idph) return no('Upload a photo of the mover’s valid ID.');
+        if (!idph) return no('Upload a clear photo of the whole ID, front side, with all four corners and the text readable.');
+        if (!brgy) return no('Upload the mover’s barangay clearance.');
         if (!photo) return no('Upload a clear photo of the mover’s face. Customers see it so they know who comes.');
         if (p.consent !== true) return no('Confirm that the mover agreed to show their name, age and photo to customers.');
-        L.push({ id: rid('HP'), name, ph, dob, exp, idph, photo, st: 'Pending', t: now() });
+        L.push({ id: rid('HP'), name, ph, dob, exp, idType, idNo, idph, photo, brgy, brgyDate, st: 'Pending', t: now() });
       } else {
         /* a change to who the person is (name, birth date, photos) goes back to ZamMove for review */
-        const again = name != x.name || dob != x.dob || (photo && photo != x.photo) || (idph && idph != x.idph) || h.moverSt(x) != 'Approved';
-        Object.assign(x, { name, ph, dob, exp, ...(idph ? { idph } : {}), ...(photo ? { photo } : {}) });
+        const again = name != x.name || dob != x.dob || idType != x.idType || idNo != x.idNo || (photo && photo != x.photo) || (idph && idph != x.idph) || (brgy && brgy != x.brgy) || h.moverSt(x) != 'Approved';
+        Object.assign(x, { name, ph, dob, exp, idType, idNo, ...(idph ? { idph } : {}), ...(photo ? { photo } : {}), ...(brgy ? { brgy, brgyDate } : {}) });
         if (again && h.moverSt(x) != 'Pending') Object.assign(x, { st: 'Pending', note: '' });
         else if (again && !x.st) x.st = 'Pending';
       }
       const mover = p.act == 'add' ? L[L.length - 1] : x;
-      if (h.moverSt(mover) == 'Pending') h.staffEms().forEach(em => h.ntf(em, 'Mover to review', `${name} was registered by ${me.name}. Check the ID, photo and age.`));
+      if (h.moverSt(mover) == 'Pending') h.staffEms().forEach(em => h.ntf(em, 'Mover to review', `${name} was registered by ${me.name}. Check the ID, the barangay clearance, the photo and the age.`));
       h.au(me.em, 'mover ' + (p.act == 'add' ? 'registered' : 'updated'), { name });
       return ok();
     },
@@ -134,7 +148,8 @@ module.exports = (S, h) => {
       if (!x || x.off) return no('Mover not found.');
       const note = str(p.note, 300);
       if (p.act == 'approve') {
-        if (!x.dob || !x.photo || !x.idph) return no('This mover’s profile is incomplete. Ask the owner to add the birth date, face photo and ID photo.');
+        if (!x.dob || !x.photo || !x.idph || !x.idType || !x.idNo || !x.brgy) return no('This mover’s profile is incomplete. Ask the owner to add the birth date, face photo, ID type, number and photo, and the barangay clearance.');
+        if (!h.clearOk(x)) return no(`The barangay clearance is older than ${C.MOVER_CLEAR_DAYS / 30} months. Ask the owner for a new one.`);
         if ((h.ageOf(x.dob) ?? 0) < C.MOVER_MIN_AGE) return no(`A mover must be at least ${C.MOVER_MIN_AGE} years old.`);
         Object.assign(x, { st: 'Approved', note: '', rv: { by: me.em, t: now() } });
         h.ntf(o.em, 'Mover approved', `${x.name} was approved. You can now name them on bookings.`);

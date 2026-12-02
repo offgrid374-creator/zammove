@@ -39,15 +39,17 @@ test('one application can ask for both roles; shared documents are uploaded once
   const t = await setup();
   const f = 'data:image/png;base64,iVBORw0KGgo=';
   const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  const base = { roles: ['driver', 'owner'], phone: '09171230000', address: 'Tetuan', license: 'N01-99-123456', licExp: day(500), clrExp: day(300) };
-  /* owner documents left empty: the ID and proof of address come from the driver documents */
-  const r = await t.act('c2@t.ph', 'apply', { ...base, docs: { driver: [f, f, f, f], owner: [] } });
+  /* an owner application also needs a TIN, the terms, the privacy consent and the first vehicle */
+  const veh = { type: 'sd', brand: 'Toyota', model: 'Vios', plate: 'APP 1234', color: 'White', year: 2023, regExp: day(300), doc: f, ins: 'CTPL-1', insExp: day(300), insDoc: f, seats: 5, trans: 'Automatic', fuel: 'Gasoline', crName: 'Oscar Other', vph: { front: f, back: f, left: f, right: f } };
+  const base = { roles: ['driver', 'owner'], phone: '09171230000', address: 'Tetuan', license: 'N01-99-123456', licExp: day(500), clrExp: day(300), tin: '123-456-789-000', terms: true, privacy: true, veh };
+  /* owner documents: only the selfie is the owner's own; the ID and proof of address come from the driver documents */
+  const r = await t.act('c2@t.ph', 'apply', { ...base, docs: { driver: [f, f, f, f], owner: ['', f] } });
   assert.ok(r.ok, r.err);
   const apps = t.S.apps.filter(a => a.user == 'c2@t.ph');
   assert.deepEqual(apps.map(a => a.role).sort(), ['driver', 'owner']);
-  assert.deepEqual(apps.find(a => a.role == 'owner').docs.map(d => d.name), ['Government-issued ID', 'Proof of address']);
+  assert.deepEqual(apps.find(a => a.role == 'owner').docs.map(d => d.name), ['Government-issued ID', 'Selfie holding your ID', 'Proof of address']);
   assert.deepEqual(t.me('c2@t.ph').roles.map(x => x.t + ':' + x.st).sort(), ['driver:pending', 'owner:pending']);
   /* applying only as an owner still needs the owner's own documents */
   const t2 = await setup();
-  assert.match((await t2.act('c2@t.ph', 'apply', { ...base, roles: ['owner'], docs: { driver: [f, f, f, f] } })).err, /Upload: Government-issued ID, Proof of address/);
+  assert.match((await t2.act('c2@t.ph', 'apply', { ...base, roles: ['owner'], docs: { driver: [f, f, f, f] } })).err, /Upload: Government-issued ID, Selfie holding your ID, Proof of address/);
 });

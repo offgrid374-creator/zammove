@@ -75,6 +75,30 @@ function createApp({ state, domain, cfg }) {
     return domain.h.sweep();
   };
   api.get('/media/:hash', media.serve);
+  /* the version of the web pages: the newest change to any page file (built copies excluded). An open page asks now
+     and then; when it differs from what it loaded with, it offers to reload (shared/update.js). Cached 10 s. */
+  let verAt = 0,
+    ver = '';
+  const newest = dir => {
+    let m = 0;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name == 'dist' || e.name == 'node_modules' || e.name.startsWith('.')) continue;
+      const p = path.join(dir, e.name);
+      m = Math.max(m, e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs);
+    }
+    return m;
+  };
+  api.get('/version', (req, res) => {
+    if (Date.now() - verAt > 10000) {
+      verAt = Date.now();
+      try {
+        ver = String(Math.round(Math.max(...['customer', 'admin', 'shared'].map(d => newest(path.join(cfg.frontendDir, d))))));
+      } catch (e) {
+        ver = ver || 'unknown';
+      }
+    }
+    res.json({ ok: true, v: ver });
+  });
   /* what the report-only policy would have blocked: counted and the first few kept in the server log */
   let cspSeen = 0;
   api.post('/csp-report', express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '20kb' }), (req, res) => {

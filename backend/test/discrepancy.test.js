@@ -21,14 +21,14 @@ const open = (t, id) => t.bk(id).ver.disc.filter(d => d.status == 'open');
 test('a repeated wrong plate is reported to the staff; the right plate closes it by itself', async () => {
   const t = await setup();
   const id = await atChecks(t);
-  assert.match((await t.act('d1@t.ph', 'vPlate', { id, input: 'ZZZ 9999' })).err, /enter it again/);
+  assert.match((await t.act('c1@t.ph', 'vPlate', { id, input: 'ZZZ 9999' })).err, /type it/);
   assert.equal(open(t, id).length, 0, 'first typo: no report');
-  assert.match((await t.act('d1@t.ph', 'vPlate', { id, input: 'ZZZ 9998' })).err, /administrator was notified/);
+  assert.match((await t.act('c1@t.ph', 'vPlate', { id, input: 'ZZZ 9998' })).err, /ZamMove was notified/);
   const d = open(t, id)[0];
   assert.equal(d.type, 'Vehicle plate mismatch');
-  assert.match(d.note, /ZZZ9999, ZZZ9998; the assigned vehicle is AAA1111/);
+  assert.match(d.note, /ZZZ9999, ZZZ9998 on the vehicle; the assigned vehicle is AAA1111/);
   assert.ok(t.S.nt.some(n => n.to == 'a@t.ph' && /on hold/.test(n.h)), 'admins are told');
-  assert.ok((await t.act('d1@t.ph', 'vPlate', { id, input: 'aaa 1111' })).ok);
+  assert.ok((await t.act('c1@t.ph', 'vPlate', { id, input: 'aaa 1111' })).ok);
   assert.equal(open(t, id).length, 0, 'the correct plate resolves the report');
   assert.match(t.bk(id).ver.disc[0].res, /correct plate/);
   assert.equal(t.bk(id).ver.disc[0].resBy, 'system');
@@ -42,7 +42,7 @@ test('a repeated wrong plate is reported to the staff; the right plate closes it
 test('a different piece count first asks for a recount; the same count again is reported; a matching recount closes it', async () => {
   const t = await setup();
   const id = await atChecks(t);
-  assert.ok((await t.act('d1@t.ph', 'vPlate', { id, input: 'AAA1111' })).ok);
+  assert.ok((await t.act('c1@t.ph', 'vPlate', { id, input: 'AAA1111' })).ok);
   const save = count => t.act('d1@t.ph', 'vSave', { id, count, items: [true, true], frag: [] });
   assert.match((await save(3)).err, /Recount: you entered 3 pieces but the booking lists 4/);
   assert.equal(t.bk(id).ver.chk.done, false, 'not complete until the count is settled');
@@ -58,7 +58,7 @@ test('a different piece count first asks for a recount; the same count again is 
 test('an administrator resolves a real difference and can correct the booked count', async () => {
   const t = await setup();
   const id = await atChecks(t);
-  await t.act('d1@t.ph', 'vPlate', { id, input: 'AAA1111' });
+  await t.act('c1@t.ph', 'vPlate', { id, input: 'AAA1111' });
   await t.act('d1@t.ph', 'vSave', { id, count: 5, items: [true, true], frag: [] });
   await t.act('d1@t.ph', 'vSave', { id, count: 5, items: [true, true], frag: [] });
   const d = open(t, id)[0];

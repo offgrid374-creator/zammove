@@ -29,8 +29,12 @@ const vz = s => D.locator(s).first();
 await vz('#vz-pi').fill(pin); await vz('[data-a="vz-ver"]:not([data-k="qr"])').click(); await sleep(1200);
 ok(await D.evaluate(id => S.bk.find(x => x.id == id).ver.pinOk, id), 'driver verified the Start PIN on screen');
 const plate = await D.evaluate(id => { const b = S.bk.find(x => x.id == id); return (S.vh.find(v => v.id == b.veh) || {}).plate; }, id);
-await vz('#vz-pl').fill(plate); await vz('[data-a="vz-plate"]').click(); await sleep(1200);
-ok(await D.evaluate(id => (S.bk.find(x => x.id == id).ver.plate || {}).match, id), 'driver verified the plate (' + plate + ')');
+/* the customer checks the plate on the vehicle at their door */
+const cplate = async val => { await C.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(800); if (!(await C.locator('#vz-cpl').isVisible().catch(() => false))) { const o = C.locator('[data-a="vz-open"]:visible').first(); if (await o.count()) { await o.click(); await sleep(900); } } await C.fill('#vz-cpl', val); await C.click('[data-a="vz-cplate"]'); await sleep(1400); };
+ok(/Waiting for .* to check the plate/.test(await D.innerText('#vzm')), 'the driver waits for the customer to check the plate');
+await cplate(plate);
+ok(await C.evaluate(id => ZAPI.refresh().then(() => (S.bk.find(x => x.id == id).ver.plate || {}).match), id), 'the customer confirmed the plate (' + plate + ')');
+await D.evaluate(() => ZAPI.refresh().then(() => render())); await sleep(1200);
 ok(await vz('#vz-n').count() == 1, 'the cargo checklist appears after PIN and plate');
 const items = await D.evaluate(id => S.bk.find(x => x.id == id).ver.items, id);
 await vz('#vz-n').fill(String(items.reduce((s, x) => s + (+x.q || 1), 0)));
@@ -38,6 +42,8 @@ for (let i = 0; i < items.length; i++) {
   await vz('#vz-it' + i).check();
   if (items[i].fr) { await vz('#vz-pd' + i).check().catch(() => {}); await vz('#vz-st' + i).check().catch(() => {}); }
 }
+ok(/already damaged or different/i.test(await D.locator('label[for="vz-nt"]').first().innerText()), 'the checklist asks about anything already damaged or different');
+await vz('#vz-nt').fill('Scratch on the sofa arm, already there');
 await vz('[data-a="vz-save"]').click(); await sleep(1200);
 ok(await D.evaluate(id => !!S.bk.find(x => x.id == id).ver.chk, id), 'driver saved the cargo checklist (' + items.map(x => x.n + (x.fr ? ' [fragile]' : '')).join(', ') + ')');
 await vz('[data-a="vz-dconf"]').click(); await sleep(1200);

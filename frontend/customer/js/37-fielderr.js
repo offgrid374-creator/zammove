@@ -13,7 +13,7 @@
   'use strict';
   /* action → { server field name → id of the box }. Names the server returns, ids the page uses. */
   const IDS = {
-    createBooking: { pu: 'pu', dr: 'dr', dt: 'dt', tm: 'tm', it: 'it', sz: 'z7-sz', dc: 'dc' },
+    createBooking: { pu: 'pu', dr: 'dr', dt: 'dt', tm: 'tm', it: 'zit-search', sz: 'z7-sz', dc: 'dc' },
     createRental: { s: 'fx-s', e: 'fx-e', pu: 'rp', rt: 'rr', lic: 'rl', exp: 'rx', ip: 'ri', lp: 'rlp' },
     ownerHelper: { name: 'zp-hn', ph: 'zp-hp', dob: 'zp-hb', photo: 'zp-hf', idph: 'zp-hi', consent: 'zp-hc' },
   };
@@ -74,7 +74,8 @@
     return r;
   };
   const onEdit = e => {
-    if (cur && e.target && e.target.id == cur.id) clear();
+    /* the item picker writes into the hidden #it box: a change there clears the mark on the picker */
+    if (cur && e.target && (e.target.id == cur.id || (cur.id == 'zit-search' && e.target.id == 'it'))) clear();
   };
   document.addEventListener('input', onEdit);
   document.addEventListener('change', onEdit);

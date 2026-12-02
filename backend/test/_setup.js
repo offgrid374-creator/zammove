@@ -60,8 +60,12 @@ async function setup(data = world(), store = memoryStore()) {
   );
   const d = createDomain(st.S);
   const me = em => st.S.users.find(u => u.em == em);
+  const pic = 'data:image/jpeg;base64,AAAA';
   const act = (em, name, p = {}) =>
     st.run(() => {
+      /* vehicles registered in older tests: the CR is in the person's own name and the four photos are there
+         (owner-app.test.js checks these rules by passing crName / vph itself) */
+      if (name == 'addVehicle' && !('crName' in p)) p = { ...p, crName: (me(em) || {}).name, vph: { front: pic, back: pic, left: pic, right: pic } };
       const r = d.actions[name](me(em), p);
       /* rentals made in older tests use the plain owner release/return; handover tests set t.hv = true */
       if (name == 'createRental' && r && r.ok && !t.hv) delete st.S.rn.find(x => x.id == r.id).hv;
